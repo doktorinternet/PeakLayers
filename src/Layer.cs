@@ -26,7 +26,8 @@ namespace PeakLayers
 
         public string Item;
 
-        // Degrees. (0, 0, 0) is exactly where the game would have put it.
+        // Degrees. (0, 0, 0) is exactly where the game would have put it. For a pair this places the eye on the
+        // head's right (+X), and the other one mirrors it.
         public float Yaw;
         public float Pitch;
         public float Roll;
@@ -34,6 +35,9 @@ namespace PeakLayers
         public Layer() { }
 
         public Layer(string item) { Item = item; }
+
+        /// <summary>Eyes are one item drawn as two cards that mirror each other. A method, so it is not saved.</summary>
+        public bool IsPair() { return Type == LayerType.Eyes; }
 
         public void ResetPlacement() { Yaw = Pitch = Roll = 0f; }
 

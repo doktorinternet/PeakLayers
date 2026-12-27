@@ -33,11 +33,16 @@ namespace PeakLayers
 
         public bool Edits(LayerType type) { return _edited.Contains(type); }
 
-        /// <summary>First edit of a type: take over what the player already wears. Null means they wear none.</summary>
-        public void Import(LayerType type, string wornItem)
+        /// <summary>
+        /// First edit of a type: take over what the player already wears. Null means they wear none. Returns false if
+        /// nothing changed. That includes a full budget: the worn item would not be drawn, so the type stays vanilla.
+        /// </summary>
+        public bool Import(LayerType type, string wornItem)
         {
-            if (!_edited.Add(type) || wornItem == null) return;
-            Items.Add(new Layer(wornItem) { Type = type });
+            if (Edits(type) || (wornItem != null && Items.Count >= Layer.Budget)) return false;
+            _edited.Add(type);
+            if (wornItem != null) Items.Add(new Layer(wornItem) { Type = type });
+            return true;
         }
 
         /// <summary>The topmost usable item of a type, or null.</summary>

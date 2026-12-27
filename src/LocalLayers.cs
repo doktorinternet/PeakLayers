@@ -23,8 +23,7 @@ namespace PeakLayers
         public static void ImportVanilla(LayerType type, string wornItem)
         {
             if (Look == null) Look = new Look();
-            Look.Import(type, wornItem);
-            Commit();
+            if (Look.Import(type, wornItem)) Commit();
         }
 
         /// <summary>Redraws, saves and tells listeners. Call once per finished change, not every frame of a drag.</summary>

@@ -1,6 +1,6 @@
 # PeakLayers
 
-A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories at once and dragging
+A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories and eyes at once and dragging
 them anywhere around your scout's head, inspired by the character creator in ROUNDS.
 
 **Status: early prototype (0.2.0)**, built against PEAK 3.2.0.
@@ -8,9 +8,10 @@ them anywhere around your scout's head, inspired by the character creator in ROU
 | | |
 |---|---|
 | Stacking, dragging, rotating and saving accessories | Works with mouse and keyboard |
+| The same for eyes, in mirrored pairs | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
 | Controller | Not tested; dragging and rotating need a mouse |
-| Eyes, mouths, hats, body placement, resizing | Not implemented |
+| Mouths, hats, body placement, resizing | Not implemented |
 
 ## Install
 
@@ -22,26 +23,29 @@ MultiCosmetic is installed.
 
 ## Use
 
-Open the passport and go to the accessory tab.
+Open the passport and go to the accessory or eyes tab.
 
 | Action | Result |
 |---|---|
 | Click an item | Add it, or remove it if you are wearing it |
 | Shift+click an item | Add another copy |
-| Click the empty item | Remove everything |
+| Click the empty item | Remove all accessories |
 | Drag on the portrait | Move an item around the head |
 | Scroll on the portrait | Rotate the selected item |
 | Right-drag on the portrait | Turn the head to reach the sides and back |
 
-The Accessories window selects, reorders, resets and removes items. The top of the list is drawn on top. You can wear
-up to 32 items.
+The list window selects, reorders, resets and removes items of the open tab. The top of the list is drawn on top. You can
+wear up to 32 items in total.
+
+Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
+eyes, except the few that the game itself puts under them.
 
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
 ## Multiplayer
 
-Everyone who should see your layers needs the mod. Players without it see your top item in its normal position, and
-players without it look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
+Everyone who should see your layers needs the mod. Players without it see your top accessory and top pair of eyes in their
+normal positions, and look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
 
 Everyone needs 0.2.0 or later. Players on 0.1.0 and 0.2.0 see each other's normal look.
@@ -77,14 +81,20 @@ Alone:
 4. Overlap two items and reorder them. The order changes without flicker.
 5. Restart the game. Everything comes back.
 6. The third eye, passing out, dying and reviving, and becoming a skeleton all look right.
+7. The eyes you already wore look unchanged after opening the eyes tab. All eyes look the same way, also rotated ones.
+8. Add a second pair. Drag and rotate it from either side: the other eye mirrors it, also when they cross over.
+9. Change skin colour. Every eye follows.
+10. Pass out and die with moved eyes. All of them show it, and reviving restores your own.
+11. Overlap eyes with accessories, including the ones worn under the eyes. The order looks right.
+12. Your ghost and the ending cutscene show your eyes.
 
 With a second player:
 
-7. Changes show up for the other player when you release the mouse.
-8. Join in both orders. Nobody loses their accessories.
-9. A player without the mod looks normal to you and sees only your top item.
-10. Use a cosmetic pack only one of you has. Only that item is skipped.
-11. Both wear 32 items. The frame rate stays acceptable.
+13. Changes show up for the other player when you release the mouse.
+14. Join in both orders. Nobody loses their accessories.
+15. A player without the mod looks normal to you and sees only your top item.
+16. Use a cosmetic pack only one of you has. Only that item is skipped.
+17. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

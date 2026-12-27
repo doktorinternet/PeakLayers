@@ -45,6 +45,69 @@ Check(reachable > 10000, "enough reachable drags were tested");
     Check(worst < 0.05f, "drag is smooth, worst step " + worst);
 }
 
+// Pairs: the second eye is always the mirror image of the first.
+{
+    // Card rotations from the game's character prefab.
+    Quaternion left = new(-0.579f, 0.406f, 0.406f, 0.579f), right = new(-0.406f, 0.579f, 0.579f, 0.406f), front = new(-0.5f, 0.5f, 0.5f, 0.5f);
+    Check(Placement.IsLeftOf(left, right) && !Placement.IsLeftOf(right, left), "the eyes are told apart");
+    Quaternion turned = right * Placement.Inverse(front);
+    Check(Dist(turned * Dir(0, 0), Dir(Placement.EyeYaw, 0)) < 5e-3, "EyeYaw matches the prefab");
+    Check(Dist(Placement.MirroredRotation(new Layer("a")) * Dir(20, 30), Dir(20, 30)) < 1e-6, "an unmoved pair is vanilla");
+    var eyes = new Layer("Eye") { Type = LayerType.Eyes };
+    Check(Placement.IsMirroredSide(eyes, Dir(-20, 0)) && !Placement.IsMirroredSide(eyes, Dir(20, 0)), "each side picks its own eye");
+    eyes.Yaw = -60;
+    Check(!Placement.IsMirroredSide(eyes, Dir(-40, 0)) && Placement.IsMirroredSide(eyes, Dir(40, 0)), "also after the eyes have crossed over");
+
+    int dragged = 0;
+    for (int n = 0; n < 5000; n++)
+    {
+        var pair = new Layer("Eye") { Type = LayerType.Eyes, Yaw = rng.Next(-180, 181), Pitch = rng.Next(-60, 61), Roll = rng.Next(-180, 181) };
+        Vector3 v = Dir(rng.Next(-180, 181), rng.Next(-90, 91));
+        Check(Dist(Placement.MirroredRotation(pair) * Placement.Mirror(v), Placement.Mirror(Placement.Rotation(pair) * v)) < 1e-4, "the halves mirror each other");
+
+        // Dragging the mirrored half, as the editor does it: the grabbed point still follows the cursor.
+        Vector3 at = Dir(rng.Next(-80, 81), rng.Next(-70, 71)), to = Dir(rng.Next(-180, 181), rng.Next(-40, 41));
+        Vector3 held = Placement.Inverse(Placement.MirroredRotation(pair)) * at;
+        Vector3 grab = Placement.Inverse(Placement.Rotation(pair)) * Placement.Mirror(at);
+        Vector3 rolled = Placement.Rotation(new Layer("a") { Roll = pair.Roll }) * grab;
+        Placement.MoveTo(pair, grab, Placement.Mirror(to));
+        if (Math.Sqrt(rolled.y*rolled.y+rolled.z*rolled.z) > Math.Abs(to.y) + 0.01) { dragged++; Check(Dist(Placement.MirroredRotation(pair) * held, to) < 5e-3, "the mirrored half follows the cursor"); }
+    }
+    Check(dragged > 2000, "enough mirrored drags were tested");
+}
+
+// Gaze: however an eye is turned, its pupil moves the way an upright eye's would.
+{
+    Quaternion left = new(-0.579f, 0.406f, 0.406f, 0.579f), right = new(-0.406f, 0.579f, 0.579f, 0.406f), third = new(-0.603f, 0.603f, 0.369f, 0.369f), front = new(-0.5f, 0.5f, 0.5f, 0.5f);
+    bool Same(Vector2 a, Vector2 b) => Math.Abs(a.x - b.x) < 3e-3 && Math.Abs(a.y - b.y) < 3e-3;
+    // Where the pupil goes on the head: +x is the card's right, +y is down.
+    Vector3 Pupil(Quaternion card, Vector2 e) => card * Placement.Inverse(front) * new Vector3(e.x, -e.y, 0);
+    var look = new Vector2(0.4f, -0.7f);
+    foreach (var card in new[] { left, right, third }) Check(Same(Placement.Gaze(card, look), look), "unmoved eyes keep the vanilla gaze");
+    Check(Same(Placement.Gaze(Placement.Rotation(new Layer("a") { Roll = 180 }) * front, look), new Vector2(-0.4f, 0.7f)), "an upside-down eye gets the opposite offset");
+
+    for (int n = 0; n < 5000; n++)
+    {
+        var a = new Layer("a") { Yaw = rng.Next(-180, 181), Pitch = rng.Next(-90, 91), Roll = rng.Next(-180, 181) };
+        var e = new Vector2((float)rng.NextDouble() * 2 - 1, (float)rng.NextDouble() * 2 - 1);
+        Quaternion card = Placement.Rotation(a) * right, mirrored = Placement.MirroredRotation(a) * left;
+        Vector2 g = Placement.Gaze(card, e);
+        Check(Math.Abs(g.x*g.x + g.y*g.y - e.x*e.x - e.y*e.y) < 1e-3, "the gaze is turned, not stretched");
+
+        // Turning an eye about its own centre must not change where it looks.
+        Quaternion spun = card * Placement.Inverse(front) * Placement.Rotation(new Layer("a") { Roll = rng.Next(-180, 181) }) * front;
+        Check(Dist(Pupil(spun, Placement.Gaze(spun, e)), Pupil(card, g)) < 5e-3, "rolling an eye keeps its gaze");
+        // A pair looks the same way: the mirror image of looking right is the other eye looking left.
+        Check(Dist(Pupil(mirrored, Placement.Gaze(mirrored, new Vector2(-e.x, e.y))), Placement.Mirror(Pupil(card, g))) < 1e-2, "both halves of a pair look the same way");
+    }
+    // On the front of the head, looking right is right and looking up is up, whatever the roll.
+    foreach (int roll in new[] { 0, 90, 165, -120 })
+    {
+        Quaternion card = Placement.Rotation(new Layer("a") { Yaw = 25, Pitch = -20 }) * Placement.Rotation(new Layer("a") { Roll = roll }) * front;
+        Check(Pupil(card, Placement.Gaze(card, new Vector2(1, 0))).x > 0.8f && Pupil(card, Placement.Gaze(card, new Vector2(0, -1))).y > 0.8f, "rolled eyes look right and up");
+    }
+}
+
 // Cursor to head.
 Vector3 c = new(0, -0.976f, -0.034f);
 Vector3 d = Placement.HeadDirection(c + new Vector3(0, 0, 5), new Vector3(0, 0, -1), c, 1.2f, out bool hit);
@@ -104,6 +167,9 @@ for (int n = 0; n < 50000; n++)
     Check(look.Items.Count == 1, "a type is imported only once");
     look.Items.Clear(); look.Import(LayerType.Eyes, "Eye_Shine");
     Check(look.Items.Count == 0 && look.Edits(LayerType.Eyes), "removing the last item is not the same as never edited");
+
+    var full = new Look(Enumerable.Range(0, Layer.Budget).Select(i => new Layer("A" + i)), new LayerType[0]);
+    Check(!full.Import(LayerType.Eyes, "Eye_Half") && !full.Edits(LayerType.Eyes) && full.Items.Count == Layer.Budget, "a full budget leaves the eyes vanilla instead of hiding them");
 
     var sentLook = LayerCodec.Decode(LayerCodec.Encode(look));
     Check(sentLook.Items.Count == 0 && sentLook.Edits(LayerType.Eyes) && sentLook.Edits(LayerType.Accessory) && !sentLook.Edits(LayerType.Mouth), "sync keeps edited types apart from untouched ones");

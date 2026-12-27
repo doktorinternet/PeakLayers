@@ -64,12 +64,23 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   would need a generated mesh.
 - Game meshes are not CPU-readable. No mesh colliders or raycasts; use the sphere maths.
 - Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009.
-- Eyes are two mirrored cards. The third eye is an accessory option that uses an eye card instead of the accessory card.
+- Eyes are two cards with mirrored meshes, turned 20 degrees left and right. The third eye is an accessory option that
+  uses an eye card instead of the accessory card. `EyeRenderers` also contains it on characters, but not on ghosts.
+- Passed out, dead and zombie eyes are textures that no selectable item uses. Our eyes copy the vanilla eye's texture
+  while it is not an item's (`Catalog.IsItemTexture`), so those states need no patches.
 - `Accessory_None` is index 0. `CustomizationOption.isBlank` exists but is not set on it; use `Catalog.IsNone`.
 - Eyes, mouths and hats have no "none" entry. Their index 0 is an ordinary item (`Eye_Basic`, `Mouth_Smile`, `Hat_0_Cap`).
 - `CharacterCustomization.OnPlayerDataChange` also draws the ending cutscene doubles by temporarily swapping `refs`.
 - The mouth renderer is hidden and faded together with the face, so layers mirror it instead of patching each state.
 - Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.
+
+## Eyes
+
+- A pair is one `Layer` and one item of the budget, drawn as two cards. It stores the right eye (+X); the left one is
+  `Placement.MirroredRotation`. The editor mirrors the cursor when the left one is held.
+- The game moves pupils with `_EyePosition` in the card's own space (+x right, +y down). `Placement.Gaze` turns it back on
+  rotated cards, so every eye looks the same way.
+- With a full budget the eyes are not imported and stay vanilla, since hiding them would leave the player without any.
 
 ## Budget and format
 
@@ -77,7 +88,7 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   an extra renderer on every copy of the player's head, for everyone in the room.
 - Apply it when adding and when drawing, never when reading. A version with a smaller budget must draw what it can of a
   longer list instead of rejecting it.
-- `LayerType` already lists eyes, mouths and hats, but only accessories are drawn (`Catalog.IsSupported`). Unsupported
+- `LayerType` already lists eyes, mouths and hats, but only accessories and eyes are drawn (`Catalog.IsSupported`). Unsupported
   types are ignored when drawing and kept in the save file.
 - Each item in the network format has a size prefix. Add new fields at the end of an item, with a default for older
   senders; that needs no version bump. Decode them only if bytes remain.

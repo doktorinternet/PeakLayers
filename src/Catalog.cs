@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Photon.Pun;
+using UnityEngine;
 using Zorro.Core;
 
 namespace PeakLayers
@@ -13,6 +14,7 @@ namespace PeakLayers
         {
             public CustomizationOption[] Source;
             public readonly Dictionary<string, CustomizationOption> ByName = new Dictionary<string, CustomizationOption>();
+            public readonly HashSet<Texture> Textures = new HashSet<Texture>();
         }
 
         private static readonly Dictionary<LayerType, Index> Indexes = new Dictionary<LayerType, Index>();
@@ -37,25 +39,41 @@ namespace PeakLayers
         }
 
         /// <summary>Whether this version can draw a type. Others can be looked up, but keep their vanilla look.</summary>
-        public static bool IsSupported(LayerType type) { return type == LayerType.Accessory; }
+        public static bool IsSupported(LayerType type) { return type == LayerType.Accessory || type == LayerType.Eyes; }
 
         /// <summary>Null if the item is unknown here, for example because it comes from a pack that is not installed.</summary>
         public static CustomizationOption Find(Layer layer)
         {
-            CustomizationOption[] all = Options(layer.Type);
+            Index index = IndexOf(layer.Type);
+            return index != null && index.ByName.TryGetValue(layer.Item, out CustomizationOption found) ? found : null;
+        }
+
+        /// <summary>Whether a texture is an item players can pick, as opposed to one the game shows for a while.</summary>
+        public static bool IsItemTexture(LayerType type, Texture texture)
+        {
+            Index index = IndexOf(type);
+            return index != null && texture != null && index.Textures.Contains(texture);
+        }
+
+        private static Index IndexOf(LayerType type)
+        {
+            CustomizationOption[] all = Options(type);
             if (all == null) return null;
-            if (!Indexes.TryGetValue(layer.Type, out Index index)) Indexes[layer.Type] = index = new Index();
+            if (!Indexes.TryGetValue(type, out Index index)) Indexes[type] = index = new Index();
             if (all != index.Source)
             {
                 // Reading a Unity object's name allocates, and this is called every frame of a drag.
                 index.ByName.Clear();
+                index.Textures.Clear();
                 foreach (CustomizationOption option in all)
                 {
-                    if (option != null) index.ByName.TryAdd(option.name, option);
+                    if (option == null) continue;
+                    index.ByName.TryAdd(option.name, option);
+                    if (option.texture != null) index.Textures.Add(option.texture);
                 }
                 index.Source = all;
             }
-            return index.ByName.TryGetValue(layer.Item, out CustomizationOption found) ? found : null;
+            return index;
         }
 
         /// <summary>
