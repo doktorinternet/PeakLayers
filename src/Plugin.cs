@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 
 namespace PeakLayers
 {
-    [BepInPlugin(Id, "PeakLayers", "0.1.0")]
+    [BepInPlugin(Id, "PeakLayers", "0.2.0")]
     [BepInIncompatibility("com.github.Spider-XD-Gaming.Multi-Cosmetic")] // Rewrites the same accessory renderer.
     public sealed class Plugin : BaseUnityPlugin
     {

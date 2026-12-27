@@ -9,6 +9,9 @@ namespace PeakLayers
     /// <summary>
     /// Shares layers through a Photon player property. A property set before entering a room is sent as part of
     /// joining, and the server hands it to late joiners. Players without the mod ignore it.
+    ///
+    /// Everything about sharing lives in this folder. The rest of the mod only calls <see cref="Start"/> and
+    /// <see cref="RemoteLayers"/>, and the local player's own look never depends on either.
     /// </summary>
     internal sealed class LayerSync : IInRoomCallbacks, IMatchmakingCallbacks
     {
@@ -23,21 +26,20 @@ namespace PeakLayers
             if (_instance != null) return;
             _instance = new LayerSync();
             PhotonNetwork.AddCallbackTarget(_instance);
+            LocalLayers.Committed += () => Plugin.Guard("send layers", Publish);
             Publish();
         }
 
-        public static void Publish()
+        private static void Publish()
         {
-            if (_instance == null || LocalLayers.Items == null) return;
+            if (LocalLayers.Items == null) return;
             // Only our own key: sending the whole table could overwrite newer values from the game or other mods.
             PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { Key, LayerCodec.Encode(LocalLayers.Items) } });
         }
 
-        /// <summary>Null means "no layer data", which must leave the player's normal look alone.</summary>
-        public static List<Layer> LayersOf(PhotonPlayer player)
+        /// <summary>What another player wears, or null if they have sent nothing usable.</summary>
+        public static List<Layer> RemoteLayers(PhotonPlayer player)
         {
-            if (player == null) return null;
-            if (player.IsLocal) return LocalLayers.Items;
             if (!player.CustomProperties.TryGetValue(Key, out object value) || !(value is byte[] data)) return null;
 
             // Keyed by array instance; Photon stores a new array for every update.

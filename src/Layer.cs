@@ -1,13 +1,28 @@
-using System;
 using System.Collections.Generic;
 
 namespace PeakLayers
 {
-    /// <summary>One worn accessory. Identified by asset name, because indices differ between mod setups.</summary>
+    /// <summary>Values match the game's Customization.Type. They are saved and sent, so never renumber them.</summary>
+    public enum LayerType : byte
+    {
+        Accessory = 10,
+        Eyes = 20,
+        Mouth = 30,
+        Hat = 50,
+    }
+
+    /// <summary>One worn item. Identified by asset name, because indices differ between mod setups.</summary>
     public sealed class Layer
     {
-        public const int MaxLayers = 8;
+        /// <summary>
+        /// Items drawn per player, shared by all types. Applied when adding and when drawing, never when reading,
+        /// so a version with a different budget still understands the list and draws as much of it as it allows.
+        /// </summary>
+        public const int Budget = 32;
+
         public const int MaxNameLength = 128;
+
+        public LayerType Type = LayerType.Accessory;
 
         public string Item;
 
@@ -22,16 +37,19 @@ namespace PeakLayers
 
         public void ResetPlacement() { Yaw = Pitch = Roll = 0f; }
 
-        /// <summary>Drops unusable entries and normalises angles. Used on everything read from disk or network.</summary>
+        /// <summary>
+        /// Drops unusable entries and normalises angles. Used on everything read from disk or network. Types this
+        /// version does not know are kept, so an older version does not erase them from the save file.
+        /// </summary>
         public static List<Layer> Sanitize(IEnumerable<Layer> layers)
         {
             var result = new List<Layer>();
             foreach (Layer layer in layers)
             {
-                if (result.Count == MaxLayers) break;
                 if (layer == null || string.IsNullOrEmpty(layer.Item) || layer.Item.Length > MaxNameLength) continue;
                 result.Add(new Layer(layer.Item)
                 {
+                    Type = layer.Type,
                     Yaw = Placement.WrapDegrees(layer.Yaw),
                     Pitch = Placement.WrapDegrees(layer.Pitch),
                     Roll = Placement.WrapDegrees(layer.Roll),

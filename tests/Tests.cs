@@ -56,12 +56,36 @@ var sent = new List<Layer> { new("Glasses") { Yaw = 12.5f, Pitch = -40, Roll = 1
 byte[] bytes = LayerCodec.Encode(sent); var got = LayerCodec.Decode(bytes);
 Check(got.Count == 2 && got[1].Item == sent[1].Item && Math.Abs(got[0].Yaw - 12.5f) < 0.01 && Math.Abs(got[0].Roll - 179.9f) < 0.01, "round trip");
 Check(LayerCodec.Decode(LayerCodec.Encode(new List<Layer>())).Count == 0, "empty list is not the same as no data");
-Check(LayerCodec.Decode(null) == null && LayerCodec.Decode(new byte[] { 9, 0 }) == null && LayerCodec.Decode(new byte[] { 1, 200 }) == null, "bad data rejected");
+Check(LayerCodec.Decode(null) == null && LayerCodec.Decode(new byte[] { 9, 0 }) == null && LayerCodec.Decode(new byte[] { 2, 200 }) == null, "bad data rejected");
+Check(LayerCodec.Decode(new byte[] { 1, 0 }) == null, "the 0.1.0 format is ignored, not misread");
 for (int i = 2; i < bytes.Length; i++) Check(LayerCodec.Decode(bytes[..i]) == null, "truncated data rejected");
 for (int n = 0; n < 50000; n++)
 {
-    byte[] junk = new byte[rng.Next(0, 80)]; rng.NextBytes(junk); if (junk.Length > 1) { junk[0] = 1; junk[1] = (byte)rng.Next(0, 9); }
-    try { var l = LayerCodec.Decode(junk); Check(l == null || l.Count <= Layer.MaxLayers, "junk bounded"); } catch (Exception e) { Check(false, "junk threw " + e.GetType()); }
+    byte[] junk = new byte[rng.Next(0, 80)]; rng.NextBytes(junk); if (junk.Length > 1) { junk[0] = 2; junk[1] = (byte)rng.Next(0, 9); }
+    try { var l = LayerCodec.Decode(junk); Check(l == null || l.All(x => !string.IsNullOrEmpty(x.Item)), "junk is usable or rejected"); } catch (Exception e) { Check(false, "junk threw " + e.GetType()); }
+}
+
+// Growing the format must not break this version.
+{
+    var mixed = new List<Layer> { new("Hat") { Type = LayerType.Hat }, new("Later") { Type = (LayerType)99 }, new("Scar") { Pitch = 10 } };
+    var back = LayerCodec.Decode(LayerCodec.Encode(mixed));
+    Check(back.Count == 3 && back[0].Type == LayerType.Hat && back[1].Type == (LayerType)99 && back[2].Type == LayerType.Accessory, "item types survive, known or not");
+
+    byte[] one = LayerCodec.Encode(new List<Layer> { new("A") { Yaw = 30 } }), two = LayerCodec.Encode(new List<Layer> { new("B") });
+    int size = BitConverter.ToUInt16(one, 2);
+    var future = new List<byte> { 2, 2 };
+    future.AddRange(BitConverter.GetBytes((ushort)(size + 4))); future.AddRange(one[4..]); future.AddRange(new byte[] { 1, 2, 3, 4 }); // Four unknown bytes.
+    future.AddRange(two[2..]);
+    back = LayerCodec.Decode(future.ToArray());
+    Check(back != null && back.Count == 2 && Math.Abs(back[0].Yaw - 30) < 0.01 && back[1].Item == "B", "extra fields from a newer version are skipped");
+
+    var many = Enumerable.Range(0, 100).Select(i => new Layer("Accessory_Item_" + i)).ToList();
+    byte[] big = LayerCodec.Encode(many); back = LayerCodec.Decode(big);
+    Check(back.Count == 100 && back[99].Item == many[99].Item, "lists over this version's budget are read, not rejected");
+    Check(LayerCodec.Encode(many.Take(Layer.Budget).ToList()).Length < 1200, "a full budget stays small, " + LayerCodec.Encode(many.Take(Layer.Budget).ToList()).Length + " bytes");
+    var huge = Enumerable.Range(0, 400).Select(i => new Layer(new string('帽', 128))).ToList();
+    big = LayerCodec.Encode(huge); back = LayerCodec.Decode(big);
+    Check(big.Length <= 16 * 1024 && back != null && back.Count > 0 && back.Count < 400, "oversized lists are cut to something readable");
 }
 
 // Save file.
@@ -72,6 +96,10 @@ Check(loaded.Count == 2 && loaded[0].Yaw == 12.5f && loaded[1].Item == sent[1].I
 File.WriteAllText(file, "{ broken"); Check(LayerFile.Load(file, warnings.Add) == null && File.Exists(file + ".bad"), "broken file kept aside");
 File.WriteAllText(file, "{\"Accessories\":[null,{\"Item\":null},{\"Item\":\"x\",\"Yaw\":\"NaN\"},{\"Item\":\"ok\",\"Yaw\":725}]}");
 loaded = LayerFile.Load(file, warnings.Add); Check(loaded.Count == 2 && loaded[0].Yaw == 0 && loaded[1].Yaw == 5, "bad entries cleaned");
+File.WriteAllText(file, "{\"Version\":1,\"Accessories\":[{\"Item\":\"Accessory_Scar\",\"Yaw\":1.0,\"Pitch\":2.0,\"Roll\":3.0}]}");
+loaded = LayerFile.Load(file, warnings.Add); Check(loaded.Count == 1 && loaded[0].Type == LayerType.Accessory && loaded[0].Roll == 3, "0.1.0 save files still load");
+LayerFile.Save(file, new List<Layer> { new("Later") { Type = (LayerType)99 } });
+Check(LayerFile.Load(file, warnings.Add)[0].Type == (LayerType)99, "unknown types are kept in the save file");
 Directory.Delete(dir, true);
 
 // Every Harmony patch must match a real method and use real parameter names in the installed game.

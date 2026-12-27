@@ -22,13 +22,23 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 | `Plugin.cs` | Entry point; `Guard` wraps everything that runs inside game methods |
 | `Patches.cs` | All Harmony patches |
 | `LayerRig.cs` | Draws one player's layers on one head |
+| `Catalog.cs` | Finds the game's cosmetics by name; which types are supported |
 | `PassportEditor.cs` | Mouse editing, item picking, list window |
-| `LayerSync.cs` | Sharing through a Photon player property |
+| `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
-| `Layer.cs`, `Placement.cs`, `LayerCodec.cs` | Data, head maths, network format |
+| `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | Data, head maths, network format |
 
 `Layer`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
+
+## Keep sync separate
+
+Sync is tested with real players only at the end of 1.0, so problems found then must be fixable in `src/Sync/` alone.
+
+- The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLayers` (in `LayerRig`).
+- Sync uses only `LocalLayers.Items`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Layer` and `Plugin`.
+- The local player's look, editing and saving must work without sync. Never route them through it.
+- New item types and fields go through `Layer`; only `LayerCodec` knows how they are sent.
 
 ## Rules that keep sync correct
 
@@ -42,7 +52,7 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - Never mutate decoded remote lists or arrays stored in Photon properties.
 - Send only our own property key, and only when a change is finished, not on every frame of a drag.
 - Treat decoded network data as hostile: `LayerCodec.Decode` must return `null`, never throw.
-- When the network format changes, bump `LayerCodec.Version`. Older versions then see the vanilla look.
+- Bump `LayerCodec.Version` only for incompatible changes (see below). Older versions then see the vanilla look.
 
 ## Facts about PEAK (3.2.0)
 
@@ -52,14 +62,20 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - Game meshes are not CPU-readable. No mesh colliders or raycasts; use the sphere maths.
 - Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009.
 - Eyes are two mirrored cards. The third eye is an accessory option that uses an eye card instead of the accessory card.
-- `Accessory_None` is index 0. `CustomizationOption.isBlank` exists but is not set on it; use `LayerRig.IsNone`.
+- `Accessory_None` is index 0. `CustomizationOption.isBlank` exists but is not set on it; use `Catalog.IsNone`.
 - `CharacterCustomization.OnPlayerDataChange` also draws the ending cutscene doubles by temporarily swapping `refs`.
 - The mouth renderer is hidden and faded together with the face, so layers mirror it instead of patching each state.
 - Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.
 
-## Why 8 layers
+## Budget and format
 
-`Layer.MaxLayers` is a chosen limit, not one from the game. Under-eye layers use queues below 3008, and 8 keeps them
-at 3000 or above, where Unity's transparent range starts. It also bounds clones per player and data accepted from
-others. Raising it means changing `AssignDrawOrder` and agreeing on the limit between players: `Decode` rejects lists
-that are longer than its own maximum.
+- `Layer.Budget` (32) is shared by all item types. It is a performance choice, not a limit from the game: every item is
+  an extra renderer on every copy of the player's head, for everyone in the room.
+- Apply it when adding and when drawing, never when reading. A version with a smaller budget must draw what it can of a
+  longer list instead of rejecting it.
+- `LayerType` already lists eyes, mouths and hats, but only accessories are drawn (`Catalog.IsSupported`). Unsupported
+  types are ignored when drawing and kept in the save file.
+- Each item in the network format has a size prefix. Add new fields at the end of an item, with a default for older
+  senders; that needs no version bump. Decode them only if bytes remain.
+- Under-eye items take queues just below 3008. Past 8 of them that dips under 3000, still within Unity's transparent
+  range (above 2500); cards sit against the opaque head, so this should not be visible.

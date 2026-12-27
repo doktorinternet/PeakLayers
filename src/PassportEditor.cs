@@ -5,7 +5,6 @@ using Photon.Pun;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using Zorro.Core;
 
 namespace PeakLayers
 {
@@ -17,6 +16,15 @@ namespace PeakLayers
         private const int PickSize = 256;
         private const int PickRadius = 3;
         private const int PickThreshold = 12;
+        private const int VisibleRows = 12;
+        private const float RowHeight = 26f;
+        private const float LabelWidth = 160f; // Leaves room for the scrollbar.
+
+        private const string Help = "Click an item: add or remove it\n"
+            + "Shift+click an item: add another copy\n"
+            + "Drag on the portrait: move an item\n"
+            + "Scroll on the portrait: rotate the selected item\n"
+            + "Right-drag on the portrait: turn the head";
 
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
@@ -29,6 +37,7 @@ namespace PeakLayers
         private bool _dragging;
         private Vector3 _grab;
         private float _commitAt = -1f;
+        private Vector2 _scroll;
         private Rect _window = new Rect(20f, 200f, 330f, 0f);
 
         private static List<Layer> Layers => LocalLayers.Items;
@@ -48,18 +57,18 @@ namespace PeakLayers
         {
             if (Layers != null) return;
             var data = GameHandler.GetService<PersistentPlayerDataService>().GetPlayerData(PhotonNetwork.LocalPlayer);
-            CustomizationOption worn = Singleton<Customization>.Instance.accessories[CharacterCustomization.GetAccessoryIndex(data)];
-            LocalLayers.ImportVanilla(LayerRig.IsNone(worn) ? null : worn.name);
+            CustomizationOption worn = Catalog.Accessories[CharacterCustomization.GetAccessoryIndex(data)];
+            LocalLayers.ImportVanilla(Catalog.IsNone(worn) ? null : worn.name);
         }
 
         public void OnOptionClicked(CustomizationOption option)
         {
             ImportIfNeeded();
             bool addCopy = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
-            int existing = Layers.FindLastIndex(layer => layer.Item == option.name);
-            if (LayerRig.IsNone(option))
+            int existing = Layers.FindLastIndex(layer => IsAccessory(layer, option.name));
+            if (Catalog.IsNone(option))
             {
-                Layers.Clear();
+                Layers.RemoveAll(layer => layer.Type == LayerType.Accessory);
                 _selected = -1;
             }
             else if (existing >= 0 && !addCopy)
@@ -67,14 +76,14 @@ namespace PeakLayers
                 Layers.RemoveAt(existing);
                 _selected = Layers.Count - 1;
             }
-            else if (Layers.Count < Layer.MaxLayers)
+            else if (Layers.Count < Layer.Budget)
             {
                 Layers.Add(new Layer(option.name));
                 _selected = Layers.Count - 1;
             }
             else
             {
-                Plugin.Log.LogInfo($"Already wearing the maximum of {Layer.MaxLayers} accessories");
+                Plugin.Log.LogInfo($"Already wearing the maximum of {Layer.Budget} items");
                 return;
             }
             _dragging = false;
@@ -84,8 +93,8 @@ namespace PeakLayers
         /// <summary>What the game itself should store as the worn accessory: our top item, or blank.</summary>
         public static int VanillaIndex(out CustomizationOption option)
         {
-            CustomizationOption[] all = Singleton<Customization>.Instance.accessories;
-            option = Layers.AsEnumerable().Reverse().Select(layer => LayerRig.FindOption(layer.Item)).FirstOrDefault(o => o != null)
+            CustomizationOption[] all = Catalog.Accessories;
+            option = Layers.AsEnumerable().Reverse().Select(Catalog.Find).FirstOrDefault(o => o != null)
                 ?? all[0];
             return System.Array.IndexOf(all, option);
         }
@@ -97,9 +106,16 @@ namespace PeakLayers
             {
                 CustomizationOption option = ButtonOption(button);
                 if (option == null) continue;
-                bool worn = LayerRig.IsNone(option) ? Layers.Count == 0 : Layers.Any(layer => layer.Item == option.name);
+                bool worn = Catalog.IsNone(option)
+                    ? !Layers.Any(layer => layer.Type == LayerType.Accessory)
+                    : Layers.Any(layer => IsAccessory(layer, option.name));
                 button.border.color = worn ? manager.activeBorderColor : manager.inactiveBorderColor;
             }
+        }
+
+        private static bool IsAccessory(Layer layer, string item)
+        {
+            return layer.Type == LayerType.Accessory && layer.Item == item;
         }
 
         // ---- Editing ----
@@ -279,7 +295,7 @@ namespace PeakLayers
             if (!_editing || Layers == null) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(GuiScale, GuiScale, 1f));
             _window.height = 0f; // Let it shrink again when items are removed.
-            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"Accessories ({Layers.Count}/{Layer.MaxLayers})");
+            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"Accessories ({Layers.Count}/{Layer.Budget})");
         }
 
         private void DrawWindow(int id)
@@ -287,13 +303,22 @@ namespace PeakLayers
             bool changed = false;
             // Decided up front: controls must not appear or vanish halfway through a click.
             bool showReset = HasSelection();
+            bool scrolls = Layers.Count > VisibleRows;
+            GUILayout.Label(Help);
+            // Short lists get their natural height. A scroll view that is slightly too low shows scrollbars, and those
+            // take up room themselves, so it can stay too low after the list grows. Hence no horizontal one either.
+            if (scrolls)
+            {
+                _scroll = GUILayout.BeginScrollView(_scroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar,
+                    GUILayout.Height(VisibleRows * RowHeight));
+            }
             // Top of the list is drawn on top.
             for (int i = Layers.Count - 1; i >= 0; i--)
             {
                 Layer layer = Layers[i];
                 GUILayout.BeginHorizontal();
-                string label = LayerRig.FindOption(layer.Item) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
-                if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(180f)) && i != _selected) _selected = i;
+                string label = Catalog.Find(layer) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
+                if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(LabelWidth)) && i != _selected) _selected = i;
                 if (GUILayout.Button("Up") && i < Layers.Count - 1) { Swap(i, i + 1); changed = true; }
                 if (GUILayout.Button("Down") && i > 0) { Swap(i, i - 1); changed = true; }
                 if (GUILayout.Button("X"))
@@ -305,14 +330,13 @@ namespace PeakLayers
                 GUILayout.EndHorizontal();
                 if (changed) break; // The list moved under us; draw the rest next frame.
             }
+            if (scrolls) GUILayout.EndScrollView();
 
             if (showReset && GUILayout.Button("Reset selected position") && HasSelection())
             {
                 Layers[_selected].ResetPlacement();
                 changed = true;
             }
-            GUILayout.Label("Click items to add or remove. Shift+click adds a copy.\n"
-                + "On the portrait: drag to move, scroll to rotate, right-drag to turn the head.");
             GUI.DragWindow();
             if (changed) ApplyListChange();
         }
