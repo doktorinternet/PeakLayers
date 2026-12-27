@@ -7,7 +7,7 @@ namespace PeakLayers
 {
     /// <summary>
     /// Draws one player's layers on one head: their character, ghost, passport preview, petrified body or
-    /// cutscene double. The vanilla accessory is hidden, not changed, so removing our data restores it.
+    /// cutscene double. The vanilla item is hidden, not changed, so removing our data restores it.
     /// </summary>
     internal sealed class LayerRig : MonoBehaviour
     {
@@ -41,8 +41,8 @@ namespace PeakLayers
         private Renderer _accessory;
         private Renderer _mouth;
         private Renderer _thirdEye;
-        private bool _hasMissingItems;
-        private CustomizationOption[] _knownAccessories;
+        // Types with items we could not find, and the options that were searched.
+        private readonly Dictionary<LayerType, CustomizationOption[]> _missing = new Dictionary<LayerType, CustomizationOption[]>();
         private float _nextRetry;
 
         public Transform AccessoryCard => _accessory.transform;
@@ -83,20 +83,22 @@ namespace PeakLayers
         private void Rebuild()
         {
             // Null means "no data", which must leave the player's normal look alone.
-            List<Layer> layers = _owner.IsLocal ? LocalLayers.Items : LayerSync.RemoteLayers(_owner);
-            _accessory.forceRenderingOff = layers != null;
-            if (_thirdEye != null) _thirdEye.forceRenderingOff = layers != null;
+            Look look = _owner.IsLocal ? LocalLayers.Look : LayerSync.RemoteLook(_owner);
+            List<Layer> layers = look?.Items;
+            // The same goes for each type the player has not edited.
+            bool replaceAccessory = look != null && look.Edits(LayerType.Accessory);
+            _accessory.forceRenderingOff = replaceAccessory;
+            if (_thirdEye != null) _thirdEye.forceRenderingOff = replaceAccessory;
 
             var wanted = new List<KeyValuePair<int, CustomizationOption>>();
-            _hasMissingItems = false;
+            _missing.Clear();
             for (int i = 0; layers != null && i < layers.Count && wanted.Count < Layer.Budget; i++)
             {
                 if (!Catalog.IsSupported(layers[i].Type)) continue;
                 CustomizationOption option = Catalog.Find(layers[i]);
                 if (option != null) wanted.Add(new KeyValuePair<int, CustomizationOption>(i, option));
-                else _hasMissingItems = true;
+                else _missing[layers[i].Type] = Catalog.Options(layers[i].Type);
             }
-            _knownAccessories = Catalog.Accessories;
 
             // While dragging only the placement changes, so existing cards are reused.
             bool same = wanted.Count == _cards.Count;
@@ -151,11 +153,11 @@ namespace PeakLayers
 
         private void LateUpdate()
         {
-            if (_hasMissingItems && Time.unscaledTime >= _nextRetry)
+            if (_missing.Count > 0 && Time.unscaledTime >= _nextRetry)
             {
                 // Cosmetic packs can register after we first draw.
                 _nextRetry = Time.unscaledTime + 1f;
-                if (Catalog.Accessories != _knownAccessories) Plugin.Guard("draw layers", Rebuild);
+                if (_missing.Any(m => Catalog.Options(m.Key) != m.Value)) Plugin.Guard("draw layers", Rebuild);
             }
             MirrorFaceState();
         }

@@ -9,6 +9,7 @@ void Check(bool ok, string what) { checks++; if (!ok) { failures++; Console.Writ
 float Dist(Vector3 a, Vector3 b) => (float)Math.Sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z));
 Vector3 Dir(double az, double el) { az *= Math.PI/180; el *= Math.PI/180; return new((float)(Math.Sin(az)*Math.Cos(el)), (float)Math.Sin(el), (float)(Math.Cos(az)*Math.Cos(el))); }
 var rng = new System.Random(1);
+Look Wearing(params Layer[] items) => new(items, new[] { LayerType.Accessory });
 
 // Unity conventions: +yaw turns forward to the right, +pitch tips forward down.
 Check(Dist(Placement.Rotation(new Layer("a") { Yaw = 90 }) * Dir(0, 0), new Vector3(1, 0, 0)) < 1e-5, "yaw convention");
@@ -53,53 +54,85 @@ Check(!hit && Dist(d, new Vector3(1, 0, 0)) < 1e-5, "ray past the head gives the
 
 // Network format.
 var sent = new List<Layer> { new("Glasses") { Yaw = 12.5f, Pitch = -40, Roll = 179.9f }, new("Åäö 帽子") { Yaw = -180 } };
-byte[] bytes = LayerCodec.Encode(sent); var got = LayerCodec.Decode(bytes);
+byte[] bytes = LayerCodec.Encode(Wearing(sent.ToArray())); var got = LayerCodec.Decode(bytes).Items;
 Check(got.Count == 2 && got[1].Item == sent[1].Item && Math.Abs(got[0].Yaw - 12.5f) < 0.01 && Math.Abs(got[0].Roll - 179.9f) < 0.01, "round trip");
-Check(LayerCodec.Decode(LayerCodec.Encode(new List<Layer>())).Count == 0, "empty list is not the same as no data");
+Check(LayerCodec.Decode(LayerCodec.Encode(Wearing())) is { Items.Count: 0 } none && none.Edits(LayerType.Accessory), "empty list is not the same as no data");
 Check(LayerCodec.Decode(null) == null && LayerCodec.Decode(new byte[] { 9, 0 }) == null && LayerCodec.Decode(new byte[] { 2, 200 }) == null, "bad data rejected");
 Check(LayerCodec.Decode(new byte[] { 1, 0 }) == null, "the 0.1.0 format is ignored, not misread");
-for (int i = 2; i < bytes.Length; i++) Check(LayerCodec.Decode(bytes[..i]) == null, "truncated data rejected");
+int itemsEnd = bytes.Length - 2; // One count byte and one edited type follow the items. Without them it is valid 0.2.0 data.
+for (int i = 2; i < bytes.Length; i++) if (i != itemsEnd) Check(LayerCodec.Decode(bytes[..i]) == null, "truncated data rejected");
 for (int n = 0; n < 50000; n++)
 {
     byte[] junk = new byte[rng.Next(0, 80)]; rng.NextBytes(junk); if (junk.Length > 1) { junk[0] = 2; junk[1] = (byte)rng.Next(0, 9); }
-    try { var l = LayerCodec.Decode(junk); Check(l == null || l.All(x => !string.IsNullOrEmpty(x.Item)), "junk is usable or rejected"); } catch (Exception e) { Check(false, "junk threw " + e.GetType()); }
+    try { var l = LayerCodec.Decode(junk); Check(l == null || l.Items.All(x => !string.IsNullOrEmpty(x.Item)), "junk is usable or rejected"); } catch (Exception e) { Check(false, "junk threw " + e.GetType()); }
 }
 
 // Growing the format must not break this version.
 {
     var mixed = new List<Layer> { new("Hat") { Type = LayerType.Hat }, new("Later") { Type = (LayerType)99 }, new("Scar") { Pitch = 10 } };
-    var back = LayerCodec.Decode(LayerCodec.Encode(mixed));
+    var back = LayerCodec.Decode(LayerCodec.Encode(Wearing(mixed.ToArray()))).Items;
     Check(back.Count == 3 && back[0].Type == LayerType.Hat && back[1].Type == (LayerType)99 && back[2].Type == LayerType.Accessory, "item types survive, known or not");
 
-    byte[] one = LayerCodec.Encode(new List<Layer> { new("A") { Yaw = 30 } }), two = LayerCodec.Encode(new List<Layer> { new("B") });
+    byte[] one = LayerCodec.Encode(Wearing(new Layer("A") { Yaw = 30 })), two = LayerCodec.Encode(Wearing(new Layer("B")));
     int size = BitConverter.ToUInt16(one, 2);
     var future = new List<byte> { 2, 2 };
-    future.AddRange(BitConverter.GetBytes((ushort)(size + 4))); future.AddRange(one[4..]); future.AddRange(new byte[] { 1, 2, 3, 4 }); // Four unknown bytes.
-    future.AddRange(two[2..]);
-    back = LayerCodec.Decode(future.ToArray());
+    future.AddRange(BitConverter.GetBytes((ushort)(size + 4))); future.AddRange(one[4..(4 + size)]); future.AddRange(new byte[] { 1, 2, 3, 4 }); // Four unknown bytes.
+    future.AddRange(two[2..]); future.AddRange(new byte[] { 5, 6 }); // And two at the very end.
+    back = LayerCodec.Decode(future.ToArray())?.Items;
     Check(back != null && back.Count == 2 && Math.Abs(back[0].Yaw - 30) < 0.01 && back[1].Item == "B", "extra fields from a newer version are skipped");
 
     var many = Enumerable.Range(0, 100).Select(i => new Layer("Accessory_Item_" + i)).ToList();
-    byte[] big = LayerCodec.Encode(many); back = LayerCodec.Decode(big);
+    byte[] big = LayerCodec.Encode(Wearing(many.ToArray())); back = LayerCodec.Decode(big).Items;
     Check(back.Count == 100 && back[99].Item == many[99].Item, "lists over this version's budget are read, not rejected");
-    Check(LayerCodec.Encode(many.Take(Layer.Budget).ToList()).Length < 1200, "a full budget stays small, " + LayerCodec.Encode(many.Take(Layer.Budget).ToList()).Length + " bytes");
+    Check(LayerCodec.Encode(Wearing(many.Take(Layer.Budget).ToArray())).Length < 1200, "a full budget stays small, " + LayerCodec.Encode(Wearing(many.Take(Layer.Budget).ToArray())).Length + " bytes");
     var huge = Enumerable.Range(0, 400).Select(i => new Layer(new string('帽', 128))).ToList();
-    big = LayerCodec.Encode(huge); back = LayerCodec.Decode(big);
+    big = LayerCodec.Encode(Wearing(huge.ToArray())); back = LayerCodec.Decode(big)?.Items;
     Check(big.Length <= 16 * 1024 && back != null && back.Count > 0 && back.Count < 400, "oversized lists are cut to something readable");
+}
+
+// Item types: never edited, worn empty, and what older versions said.
+{
+    var everyType = new[] { LayerType.Accessory, LayerType.Eyes, LayerType.Mouth, LayerType.Hat };
+    bool OnlyAccessories(Look l) => l != null && everyType.All(t => l.Edits(t) == (t == LayerType.Accessory));
+
+    var look = new Look();
+    Check(!everyType.Any(look.Edits), "a new look leaves every type vanilla");
+    look.Import(LayerType.Eyes, "Eye_Half"); look.Import(LayerType.Accessory, null);
+    Check(look.Items.Count == 1 && look.Items[0].Type == LayerType.Eyes && look.Items[0].Item == "Eye_Half", "import adopts the worn item under its own type");
+    Check(look.Edits(LayerType.Accessory) && !look.Edits(LayerType.Mouth) && !look.Edits(LayerType.Hat), "importing nothing still marks the type edited, and no other");
+    look.Import(LayerType.Eyes, "Eye_Shine");
+    Check(look.Items.Count == 1, "a type is imported only once");
+    look.Items.Clear(); look.Import(LayerType.Eyes, "Eye_Shine");
+    Check(look.Items.Count == 0 && look.Edits(LayerType.Eyes), "removing the last item is not the same as never edited");
+
+    var sentLook = LayerCodec.Decode(LayerCodec.Encode(look));
+    Check(sentLook.Items.Count == 0 && sentLook.Edits(LayerType.Eyes) && sentLook.Edits(LayerType.Accessory) && !sentLook.Edits(LayerType.Mouth), "sync keeps edited types apart from untouched ones");
+    Check(!everyType.Any(LayerCodec.Decode(LayerCodec.Encode(new Look())).Edits), "sync keeps an untouched look untouched");
+    Check(OnlyAccessories(LayerCodec.Decode(bytes[..itemsEnd])), "0.2.0 players keep their eyes, mouth and hat");
+    Check(OnlyAccessories(LayerCodec.Decode(new byte[] { 2, 0 })), "0.2.0 players with no accessories keep their eyes, mouth and hat");
+    var all256 = new Look(new Layer[0], Enumerable.Range(0, 256).Select(i => (LayerType)i));
+    Check(LayerCodec.Decode(LayerCodec.Encode(all256)) != null, "any number of edited types can be sent");
+
+    look = new Look(new Layer[] { new("Eye_A") { Type = LayerType.Eyes }, new("Scar"), new("Eye_B") { Type = LayerType.Eyes }, new("Pack") }, new LayerType[0]);
+    Check(look.Edits(LayerType.Eyes) && look.Edits(LayerType.Accessory) && !look.Edits(LayerType.Hat), "wearing an item implies its type is edited");
+    Check(look.Top(LayerType.Accessory, l => l.Item != "Pack").Item == "Scar" && look.Top(LayerType.Eyes, l => true).Item == "Eye_B" && look.Top(LayerType.Hat, l => true) == null, "the vanilla fallback is the top usable item of its own type");
 }
 
 // Save file.
 string dir = Directory.CreateTempSubdirectory("peaklayers").FullName, file = Path.Combine(dir, "PeakLayers.json"); var warnings = new List<string>();
 Check(LayerFile.Load(file, warnings.Add) == null && warnings.Count == 0, "no file means unused");
-LayerFile.Save(file, sent); LayerFile.Save(file, sent); var loaded = LayerFile.Load(file, warnings.Add);
+LayerFile.Save(file, Wearing(sent.ToArray())); LayerFile.Save(file, Wearing(sent.ToArray())); var loaded = LayerFile.Load(file, warnings.Add).Items;
 Check(loaded.Count == 2 && loaded[0].Yaw == 12.5f && loaded[1].Item == sent[1].Item, "save round trip");
 File.WriteAllText(file, "{ broken"); Check(LayerFile.Load(file, warnings.Add) == null && File.Exists(file + ".bad"), "broken file kept aside");
 File.WriteAllText(file, "{\"Accessories\":[null,{\"Item\":null},{\"Item\":\"x\",\"Yaw\":\"NaN\"},{\"Item\":\"ok\",\"Yaw\":725}]}");
-loaded = LayerFile.Load(file, warnings.Add); Check(loaded.Count == 2 && loaded[0].Yaw == 0 && loaded[1].Yaw == 5, "bad entries cleaned");
+loaded = LayerFile.Load(file, warnings.Add).Items; Check(loaded.Count == 2 && loaded[0].Yaw == 0 && loaded[1].Yaw == 5, "bad entries cleaned");
 File.WriteAllText(file, "{\"Version\":1,\"Accessories\":[{\"Item\":\"Accessory_Scar\",\"Yaw\":1.0,\"Pitch\":2.0,\"Roll\":3.0}]}");
-loaded = LayerFile.Load(file, warnings.Add); Check(loaded.Count == 1 && loaded[0].Type == LayerType.Accessory && loaded[0].Roll == 3, "0.1.0 save files still load");
-LayerFile.Save(file, new List<Layer> { new("Later") { Type = (LayerType)99 } });
-Check(LayerFile.Load(file, warnings.Add)[0].Type == (LayerType)99, "unknown types are kept in the save file");
+var old = LayerFile.Load(file, warnings.Add); loaded = old.Items;
+Check(old.Edits(LayerType.Accessory) && !old.Edits(LayerType.Eyes) && !old.Edits(LayerType.Mouth) && !old.Edits(LayerType.Hat), "0.2.0 save files leave eyes, mouth and hat alone");
+Check(loaded.Count == 1 && loaded[0].Type == LayerType.Accessory && loaded[0].Roll == 3, "0.1.0 save files still load");
+LayerFile.Save(file, new Look(new Layer[] { new("Later") { Type = (LayerType)99 } }, new[] { LayerType.Eyes, (LayerType)98 })); old = LayerFile.Load(file, warnings.Add);
+Check(old.Items[0].Type == (LayerType)99 && old.Edits((LayerType)98), "unknown types are kept in the save file");
+Check(old.Edits(LayerType.Eyes) && !old.Edits(LayerType.Accessory), "the save file keeps edited types apart from untouched ones");
 Directory.Delete(dir, true);
 
 // Every Harmony patch must match a real method and use real parameter names in the installed game.
@@ -117,6 +150,9 @@ if (args.Length == 3)
             foreach (var p in t.GetMethods(all).Where(m => m.Name is "Prefix" or "Postfix").SelectMany(m => m.GetParameters()).Where(p => !p.Name.StartsWith("__")))
                 Check(methods.Any(m => m.GetParameters().Any(q => q.Name == p.Name && q.ParameterType == (p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType))), $"{t.Name} parameter {p.Name}");
         }
+    Type gameTypes = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "Assembly-CSharp.dll"))).GetType("Customization").GetNestedType("Type");
+    foreach (LayerType t in Enum.GetValues<LayerType>())
+        Check(gameTypes.GetField(t.ToString())?.GetRawConstantValue() is int value && value == (int)t, $"LayerType.{t} matches the game");
     Check(patches == 8, "expected 8 patches, saw " + patches);
     Type button = mod.GetType("PeakLayers.PassportEditor").GetField("ButtonOption", all).FieldType.GetGenericArguments()[0];
     Check(button.GetField("currentOption", all) != null, "PassportButton.currentOption exists");

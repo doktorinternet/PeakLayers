@@ -11,7 +11,7 @@ namespace PeakLayers
     /// joining, and the server hands it to late joiners. Players without the mod ignore it.
     ///
     /// Everything about sharing lives in this folder. The rest of the mod only calls <see cref="Start"/> and
-    /// <see cref="RemoteLayers"/>, and the local player's own look never depends on either.
+    /// <see cref="RemoteLook"/>, and the local player's own look never depends on either.
     /// </summary>
     internal sealed class LayerSync : IInRoomCallbacks, IMatchmakingCallbacks
     {
@@ -19,7 +19,7 @@ namespace PeakLayers
 
         private static LayerSync _instance;
 
-        private static readonly Dictionary<byte[], List<Layer>> Decoded = new Dictionary<byte[], List<Layer>>();
+        private static readonly Dictionary<byte[], Look> Decoded = new Dictionary<byte[], Look>();
 
         public static void Start()
         {
@@ -32,24 +32,24 @@ namespace PeakLayers
 
         private static void Publish()
         {
-            if (LocalLayers.Items == null) return;
+            if (LocalLayers.Look == null) return;
             // Only our own key: sending the whole table could overwrite newer values from the game or other mods.
-            PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { Key, LayerCodec.Encode(LocalLayers.Items) } });
+            PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { { Key, LayerCodec.Encode(LocalLayers.Look) } });
         }
 
         /// <summary>What another player wears, or null if they have sent nothing usable.</summary>
-        public static List<Layer> RemoteLayers(PhotonPlayer player)
+        public static Look RemoteLook(PhotonPlayer player)
         {
             if (!player.CustomProperties.TryGetValue(Key, out object value) || !(value is byte[] data)) return null;
 
             // Keyed by array instance; Photon stores a new array for every update.
-            if (!Decoded.TryGetValue(data, out List<Layer> layers))
+            if (!Decoded.TryGetValue(data, out Look look))
             {
-                layers = LayerCodec.Decode(data);
-                if (layers == null) Plugin.Log.LogWarning($"Ignoring unreadable layers from player #{player.ActorNumber}");
-                Decoded[data] = layers;
+                look = LayerCodec.Decode(data);
+                if (look == null) Plugin.Log.LogWarning($"Ignoring unreadable layers from player #{player.ActorNumber}");
+                Decoded[data] = look;
             }
-            return layers;
+            return look;
         }
 
         // The game redraws when its own cosmetic data arrives. Redrawing on ours too means order never matters.

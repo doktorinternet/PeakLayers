@@ -1,9 +1,8 @@
 using System;
-using System.Collections.Generic;
 
 namespace PeakLayers
 {
-    /// <summary>The local player's layers: the single source of truth, never overwritten by network data.</summary>
+    /// <summary>The local player's look: the single source of truth, never overwritten by network data.</summary>
     internal static class LocalLayers
     {
         private static string _path;
@@ -11,20 +10,20 @@ namespace PeakLayers
         /// <summary>Raised after a finished change. Sync listens to this, so nothing here depends on it.</summary>
         public static event Action Committed;
 
-        /// <summary>Bottom to top. Null until the player first opens the accessory tab with this mod.</summary>
-        public static List<Layer> Items { get; private set; }
+        /// <summary>Null until the player first edits something with this mod.</summary>
+        public static Look Look { get; private set; }
 
         public static void Load(string path)
         {
             _path = path;
-            Plugin.Guard("load saved layers", () => Items = LayerFile.Load(path, Plugin.Log.LogWarning));
+            Plugin.Guard("load saved layers", () => Look = LayerFile.Load(path, Plugin.Log.LogWarning));
         }
 
-        /// <summary>First use: adopt whatever the player is already wearing.</summary>
-        public static void ImportVanilla(string wornItem)
+        /// <summary>First use of a type: adopt whatever the player is already wearing. Null means none.</summary>
+        public static void ImportVanilla(LayerType type, string wornItem)
         {
-            Items = new List<Layer>();
-            if (wornItem != null) Items.Add(new Layer(wornItem));
+            if (Look == null) Look = new Look();
+            Look.Import(type, wornItem);
             Commit();
         }
 
@@ -32,7 +31,7 @@ namespace PeakLayers
         public static void Commit()
         {
             LayerRig.RebuildFor(null);
-            Plugin.Guard("save layers", () => LayerFile.Save(_path, Items));
+            Plugin.Guard("save layers", () => LayerFile.Save(_path, Look));
             Committed?.Invoke();
         }
     }
