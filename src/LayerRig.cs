@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using Zorro.Core;
 using PhotonPlayer = Photon.Realtime.Player;
 
 namespace PeakLayers
@@ -37,12 +36,13 @@ namespace PeakLayers
         private static readonly List<LayerRig> All = new List<LayerRig>();
 
         private readonly List<Card> _cards = new List<Card>();
+        private readonly float?[] _faceState = new float?[FaceState.Length];
         private PhotonPlayer _owner;
         private Renderer _accessory;
         private Renderer _mouth;
         private Renderer _thirdEye;
         private bool _hasMissingItems;
-        private int _knownOptions;
+        private CustomizationOption[] _knownAccessories;
         private float _nextRetry;
 
         public Transform AccessoryCard => _accessory.transform;
@@ -80,18 +80,6 @@ namespace PeakLayers
             }
         }
 
-        public static CustomizationOption FindOption(string item)
-        {
-            Customization customization = Singleton<Customization>.Instance;
-            return customization == null ? null : customization.accessories.FirstOrDefault(o => o != null && o.name == item);
-        }
-
-        /// <summary>The "no accessory" entry. The game has an isBlank flag for this but does not set it, so go by position.</summary>
-        public static bool IsNone(CustomizationOption option)
-        {
-            return option.isBlank || option == Singleton<Customization>.Instance.accessories[0];
-        }
-
         private void Rebuild()
         {
             List<Layer> layers = LayerSync.LayersOf(_owner);
@@ -99,14 +87,15 @@ namespace PeakLayers
             if (_thirdEye != null) _thirdEye.forceRenderingOff = layers != null;
 
             var wanted = new List<KeyValuePair<int, CustomizationOption>>();
-            for (int i = 0; layers != null && i < layers.Count; i++)
+            _hasMissingItems = false;
+            for (int i = 0; layers != null && i < layers.Count && wanted.Count < Layer.Budget; i++)
             {
-                CustomizationOption option = FindOption(layers[i].Item);
+                if (!Catalog.IsSupported(layers[i].Type)) continue;
+                CustomizationOption option = Catalog.Find(layers[i]);
                 if (option != null) wanted.Add(new KeyValuePair<int, CustomizationOption>(i, option));
+                else _hasMissingItems = true;
             }
-            _hasMissingItems = layers != null && wanted.Count < layers.Count;
-            Customization customization = Singleton<Customization>.Instance;
-            _knownOptions = customization == null ? 0 : customization.accessories.Length;
+            _knownAccessories = Catalog.Accessories;
 
             // While dragging only the placement changes, so existing cards are reused.
             bool same = wanted.Count == _cards.Count;
@@ -165,11 +154,7 @@ namespace PeakLayers
             {
                 // Cosmetic packs can register after we first draw.
                 _nextRetry = Time.unscaledTime + 1f;
-                Customization customization = Singleton<Customization>.Instance;
-                if (customization != null && customization.accessories.Length != _knownOptions)
-                {
-                    Plugin.Guard("draw layers", Rebuild);
-                }
+                if (Catalog.Accessories != _knownAccessories) Plugin.Guard("draw layers", Rebuild);
             }
             MirrorFaceState();
         }
@@ -183,6 +168,10 @@ namespace PeakLayers
             if (_cards.Count == 0 || _mouth == null) return;
             bool visible = _mouth.enabled && _mouth.gameObject.activeInHierarchy;
             Material face = _mouth.sharedMaterial;
+            for (int i = 0; i < FaceState.Length; i++)
+            {
+                _faceState[i] = visible && face.HasProperty(FaceState[i]) ? face.GetFloat(FaceState[i]) : (float?)null;
+            }
             foreach (Card card in _cards)
             {
                 if (card.Renderer == null) continue;
@@ -191,7 +180,10 @@ namespace PeakLayers
 
                 // The game may have swapped in its own instance, so always write to the current one.
                 Material material = card.Renderer.sharedMaterial;
-                foreach (int id in FaceState) CopyFloat(face, material, id);
+                for (int i = 0; i < FaceState.Length; i++)
+                {
+                    if (_faceState[i].HasValue && material.HasProperty(FaceState[i])) material.SetFloat(FaceState[i], _faceState[i].Value);
+                }
                 if (card.Option.isThirdEye && _thirdEye != null)
                 {
                     Material eye = _thirdEye.sharedMaterial;

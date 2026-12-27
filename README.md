@@ -3,7 +3,7 @@
 A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories at once and dragging
 them anywhere around your scout's head, inspired by the character creator in ROUNDS.
 
-**Status: early prototype (0.1.0)**, built against PEAK 3.2.0.
+**Status: early prototype (0.2.0)**, built against PEAK 3.2.0.
 
 | | |
 |---|---|
@@ -34,7 +34,7 @@ Open the passport and go to the accessory tab.
 | Right-drag on the portrait | Turn the head to reach the sides and back |
 
 The Accessories window selects, reorders, resets and removes items. The top of the list is drawn on top. You can wear
-up to 8 items.
+up to 32 items.
 
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
@@ -43,6 +43,8 @@ Your look is saved in `BepInEx/config/PeakLayers.json`.
 Everyone who should see your layers needs the mod. Players without it see your top item in its normal position, and
 players without it look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
+
+Everyone needs 0.2.0 or later. Players on 0.1.0 and 0.2.0 see each other's normal look.
 
 ## Build
 
@@ -82,6 +84,7 @@ With a second player:
 8. Join in both orders. Nobody loses their accessories.
 9. A player without the mod looks normal to you and sees only your top item.
 10. Use a cosmetic pack only one of you has. Only that item is skipped.
+11. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 
