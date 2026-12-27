@@ -17,6 +17,13 @@ namespace PeakLayers
         private const int PickThreshold = 12;
         private const int VisibleRows = 12;
         private const float RowHeight = 26f;
+        private const float LabelWidth = 160f; // Leaves room for the scrollbar.
+
+        private const string Help = "Click an item: add or remove it\n"
+            + "Shift+click an item: add another copy\n"
+            + "Drag on the portrait: move an item\n"
+            + "Scroll on the portrait: rotate the selected item\n"
+            + "Right-drag on the portrait: turn the head";
 
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
@@ -296,14 +303,22 @@ namespace PeakLayers
             bool changed = false;
             // Decided up front: controls must not appear or vanish halfway through a click.
             bool showReset = HasSelection();
-            _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(Mathf.Min(Layers.Count, VisibleRows) * RowHeight));
+            bool scrolls = Layers.Count > VisibleRows;
+            GUILayout.Label(Help);
+            // Short lists get their natural height. A scroll view that is slightly too low shows scrollbars, and those
+            // take up room themselves, so it can stay too low after the list grows. Hence no horizontal one either.
+            if (scrolls)
+            {
+                _scroll = GUILayout.BeginScrollView(_scroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar,
+                    GUILayout.Height(VisibleRows * RowHeight));
+            }
             // Top of the list is drawn on top.
             for (int i = Layers.Count - 1; i >= 0; i--)
             {
                 Layer layer = Layers[i];
                 GUILayout.BeginHorizontal();
                 string label = Catalog.Find(layer) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
-                if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(180f)) && i != _selected) _selected = i;
+                if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(LabelWidth)) && i != _selected) _selected = i;
                 if (GUILayout.Button("Up") && i < Layers.Count - 1) { Swap(i, i + 1); changed = true; }
                 if (GUILayout.Button("Down") && i > 0) { Swap(i, i - 1); changed = true; }
                 if (GUILayout.Button("X"))
@@ -315,15 +330,13 @@ namespace PeakLayers
                 GUILayout.EndHorizontal();
                 if (changed) break; // The list moved under us; draw the rest next frame.
             }
-            GUILayout.EndScrollView();
+            if (scrolls) GUILayout.EndScrollView();
 
             if (showReset && GUILayout.Button("Reset selected position") && HasSelection())
             {
                 Layers[_selected].ResetPlacement();
                 changed = true;
             }
-            GUILayout.Label("Click items to add or remove. Shift+click adds a copy.\n"
-                + "On the portrait: drag to move, scroll to rotate, right-drag to turn the head.");
             GUI.DragWindow();
             if (changed) ApplyListChange();
         }
