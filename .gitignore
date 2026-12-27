@@ -1,0 +1,12 @@
+# Build output. This is a .NET mod project, not a Unity project, so .csproj files are source and must be tracked.
+bin/
+obj/
+
+# Editors
+.vs/
+.idea/
+*.user
+*.suo
+
+*.log
+*.tmp
