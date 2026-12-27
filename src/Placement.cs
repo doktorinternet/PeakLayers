@@ -13,11 +13,63 @@ namespace PeakLayers
         /// <summary>Radius of the vanilla face cards in Face units (the head itself is about 1.16).</summary>
         public const float CardRadius = 1.2f;
 
+        /// <summary>How far each vanilla eye is turned from straight ahead, in degrees.</summary>
+        public const float EyeYaw = 20f;
+
+        /// <summary>Rotation of a card that is upright and faces straight ahead, such as the vanilla accessory's.</summary>
+        private static readonly Quaternion FrontCard = new Quaternion(-0.5f, 0.5f, 0.5f, 0.5f);
+
         private const float Rad = (float)(Math.PI / 180.0);
 
         public static Quaternion Rotation(Layer layer)
         {
             return Axis(0, 1, 0, layer.Yaw) * Axis(1, 0, 0, layer.Pitch) * Axis(0, 0, 1, layer.Roll);
+        }
+
+        /// <summary>Where the other half of a pair goes: the same placement seen in a mirror between the eyes.</summary>
+        public static Quaternion MirroredRotation(Layer layer)
+        {
+            return Axis(0, 1, 0, -layer.Yaw) * Axis(1, 0, 0, layer.Pitch) * Axis(0, 0, 1, -layer.Roll);
+        }
+
+        public static Vector3 Mirror(Vector3 direction) { return new Vector3(-direction.x, direction.y, direction.z); }
+
+        /// <summary>Whether a direction is on the side of the head where a pair's mirrored half is.</summary>
+        public static bool IsMirroredSide(Layer pair, Vector3 direction)
+        {
+            Vector3 eye = Rotation(pair) * (Axis(0, 1, 0, EyeYaw) * new Vector3(0, 0, 1));
+            return eye.x * direction.x < 0f;
+        }
+
+        /// <summary>Whether one card is turned further to the head's left (-X) than another.</summary>
+        public static bool IsLeftOf(Quaternion card, Quaternion other)
+        {
+            Quaternion turn = card * Inverse(other);
+            return turn.y * turn.w < 0f;
+        }
+
+        /// <summary>
+        /// The game moves the pupils within the eye card: +x to the head's right, +y down. On a card that has been
+        /// turned, that would turn the gaze as well. This gives the offset that looks the same way as the vanilla eyes.
+        /// </summary>
+        public static Vector2 Gaze(Quaternion cardRotation, Vector2 vanilla)
+        {
+            Quaternion card = cardRotation * Inverse(FrontCard);
+            Vector3 at = Unit(card * new Vector3(0, 0, 1));
+            // An upright eye in the same place: slid there from the front along the shortest way.
+            float w = 1f + at.z;
+            Quaternion upright = new Quaternion(0, 1, 0, 0); // Exactly at the back every way is as short.
+            if (w > 1e-4f)
+            {
+                float scale = 1f / (float)Math.Sqrt(at.y * at.y + at.x * at.x + w * w);
+                upright = new Quaternion(-at.y * scale, at.x * scale, 0, w * scale);
+            }
+            // What is left is a turn about the eye's own centre. Undo it, ignoring any tilt left by rounding.
+            Quaternion turn = Inverse(upright) * card;
+            double angle = -2.0 * Math.Atan2(turn.z, turn.w);
+            float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+            float right = vanilla.x, up = -vanilla.y;
+            return new Vector2(right * cos - up * sin, -(right * sin + up * cos));
         }
 
         /// <summary>

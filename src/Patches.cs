@@ -16,7 +16,7 @@ namespace PeakLayers
                 if (refs.PlayerRenderers[0] == null || __instance.ignorePlayerCosmetics
                     || character.isBot || character.data.isScoutmaster) return;
                 LayerRig.Attach(__instance.overridePhotonPlayer ?? character.photonView.Owner,
-                    refs.accessoryRenderer, refs.mouthRenderer, refs.thirdEye);
+                    refs.accessoryRenderer, refs.mouthRenderer, refs.thirdEye, refs.EyeRenderers);
             });
         }
     }
@@ -27,7 +27,8 @@ namespace PeakLayers
         private static void Postfix(PlayerCustomizationDummy __instance, Photon.Realtime.Player player)
         {
             Plugin.Guard("draw layers on a dummy", () => LayerRig.Attach(player ?? Photon.Pun.PhotonNetwork.LocalPlayer,
-                __instance.refs.accessoryRenderer, __instance.refs.mouthRenderer, __instance.refs.thirdEye));
+                __instance.refs.accessoryRenderer, __instance.refs.mouthRenderer, __instance.refs.thirdEye,
+                __instance.refs.EyeRenderers));
         }
     }
 
@@ -37,7 +38,7 @@ namespace PeakLayers
         private static void Postfix(PlayerGhost __instance)
         {
             Plugin.Guard("draw layers on a ghost", () => LayerRig.Attach(__instance.m_owner.photonView.Owner,
-                __instance.accessoryRenderer, __instance.mouthRenderer, __instance.thirdEye));
+                __instance.accessoryRenderer, __instance.mouthRenderer, __instance.thirdEye, __instance.EyeRenderers));
         }
     }
 
@@ -56,15 +57,18 @@ namespace PeakLayers
         // The game then continues with our top item, so players without the mod still see that one.
         private static void Prefix(PassportManager __instance, ref CustomizationOption option, ref int index)
         {
-            if (option.type != Customization.Type.Accessory) return;
+            var type = (LayerType)option.type;
+            if (!Catalog.IsSupported(type)) return;
             CustomizationOption clicked = option;
             CustomizationOption top = null;
             int topIndex = -1;
             Plugin.Guard("change layers", () =>
             {
-                __instance.GetComponent<PassportEditor>().OnOptionClicked(clicked);
-                topIndex = PassportEditor.VanillaIndex(LayerType.Accessory, out top);
+                if (!__instance.GetComponent<PassportEditor>().OnOptionClicked(clicked)) return;
+                topIndex = PassportEditor.VanillaIndex(type, out top);
             });
+            // Nothing to store instead: the game stores the clicked item, as without the mod. After taking off the
+            // last eyes, that is what players without the mod still see.
             if (top == null) return;
             option = top;
             index = topIndex;
@@ -94,7 +98,8 @@ namespace PeakLayers
     {
         private static void Prefix(Customization.Type type)
         {
-            if (type == Customization.Type.Accessory) Plugin.Guard("import accessory", () => PassportEditor.ImportIfNeeded(LayerType.Accessory));
+            var opened = (LayerType)type;
+            if (Catalog.IsSupported(opened)) Plugin.Guard("import worn item", () => PassportEditor.ImportIfNeeded(opened));
         }
     }
 }

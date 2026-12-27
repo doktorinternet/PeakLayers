@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace PeakLayers
 {
-    /// <summary>Editing on the passport's accessory tab: drag items on the portrait, manage them in a small list.</summary>
+    /// <summary>Editing on the passport's accessory and eyes tabs: drag items on the portrait, manage them in a small list.</summary>
     internal sealed class PassportEditor : MonoBehaviour
     {
         private const float RollPerNotch = 5f;
@@ -25,16 +25,19 @@ namespace PeakLayers
             + "Scroll on the portrait: rotate the selected item\n"
             + "Right-drag on the portrait: turn the head";
 
+        private const string PairHelp = "\nEyes are placed in pairs that mirror each other";
+
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
 
         private PassportManager _manager;
         private RawImage _portrait;
         private Quaternion _dummyRotation;
-        private bool _editing;
+        private LayerType? _editing; // The type whose tab is open, if it can be edited.
         private int _selected = -1;
         private bool _dragging;
         private Vector3 _grab;
+        private bool _grabMirrored; // Holding the mirrored half of a pair.
         private float _commitAt = -1f;
         private Vector2 _scroll;
         private Rect _window = new Rect(20f, 200f, 330f, 0f);
@@ -59,33 +62,37 @@ namespace PeakLayers
             if (!Edits(type)) LocalLayers.ImportVanilla(type, Catalog.WornItem(type));
         }
 
-        public void OnOptionClicked(CustomizationOption option)
+        /// <summary>Returns false if we do not manage this type, so the game should handle the click.</summary>
+        public bool OnOptionClicked(CustomizationOption option)
         {
-            ImportIfNeeded(LayerType.Accessory);
+            var type = (LayerType)option.type;
+            ImportIfNeeded(type);
+            if (!Edits(type)) return false;
             bool addCopy = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
-            int existing = Layers.FindLastIndex(layer => IsAccessory(layer, option.name));
+            int existing = Layers.FindLastIndex(layer => Is(layer, type, option.name));
             if (Catalog.IsNone(option))
             {
-                Layers.RemoveAll(layer => layer.Type == LayerType.Accessory);
+                Layers.RemoveAll(layer => layer.Type == type);
                 _selected = -1;
             }
             else if (existing >= 0 && !addCopy)
             {
                 Layers.RemoveAt(existing);
-                _selected = Layers.Count - 1;
+                _selected = Layers.FindLastIndex(layer => layer.Type == type);
             }
             else if (Layers.Count < Layer.Budget)
             {
-                Layers.Add(new Layer(option.name));
+                Layers.Add(new Layer(option.name) { Type = type });
                 _selected = Layers.Count - 1;
             }
             else
             {
                 Plugin.Log.LogInfo($"Already wearing the maximum of {Layer.Budget} items");
-                return;
+                return true;
             }
             _dragging = false;
             LocalLayers.Commit();
+            return true;
         }
 
         /// <summary>
@@ -101,34 +108,38 @@ namespace PeakLayers
 
         public static void Highlight(PassportManager manager)
         {
-            if (manager.activeType != Customization.Type.Accessory || !Edits(LayerType.Accessory)) return;
+            var type = (LayerType)manager.activeType;
+            if (!Catalog.IsSupported(type) || !Edits(type)) return;
             foreach (PassportButton button in manager.buttons)
             {
                 CustomizationOption option = ButtonOption(button);
                 if (option == null) continue;
                 bool worn = Catalog.IsNone(option)
-                    ? !Layers.Any(layer => layer.Type == LayerType.Accessory)
-                    : Layers.Any(layer => IsAccessory(layer, option.name));
+                    ? !Layers.Any(layer => layer.Type == type)
+                    : Layers.Any(layer => Is(layer, type, option.name));
                 button.border.color = worn ? manager.activeBorderColor : manager.inactiveBorderColor;
             }
         }
 
-        private static bool IsAccessory(Layer layer, string item)
+        private static bool Is(Layer layer, LayerType type, string item)
         {
-            return layer.Type == LayerType.Accessory && layer.Item == item;
+            return layer.Type == type && layer.Item == item;
         }
 
         // ---- Editing ----
 
         private void Update()
         {
-            bool editing = _manager.isOpen && _manager.activeType == Customization.Type.Accessory && Edits(LayerType.Accessory);
+            var tab = (LayerType)_manager.activeType;
+            LayerType? editing = _manager.isOpen && Catalog.IsSupported(tab) && Edits(tab) ? tab : (LayerType?)null;
             if (editing != _editing)
             {
+                StopEditing();
                 _editing = editing;
-                if (!editing) StopEditing();
+                _selected = -1;
+                _scroll = Vector2.zero;
             }
-            if (!editing || Mouse.current == null) return;
+            if (editing == null || Mouse.current == null) return;
 
             if (_portrait != null) HandleMouse(Mouse.current);
             if (_commitAt >= 0f && Time.unscaledTime >= _commitAt) CommitNow();
@@ -158,12 +169,15 @@ namespace PeakLayers
 
             if (overPortrait && mouse.leftButton.wasPressedThisFrame)
             {
-                int picked = PickLayer(rig, uv);
-                if (picked >= 0) _selected = picked;
+                LayerRig.Card picked = PickCard(rig, uv);
+                if (picked != null) _selected = picked.LayerIndex;
                 if (HasSelection())
                 {
+                    Layer layer = Layers[_selected];
+                    Vector3 point = HeadDirection(rig, uv);
                     _dragging = true;
-                    _grab = Placement.Inverse(Placement.Rotation(Layers[_selected])) * HeadDirection(rig, uv);
+                    _grabMirrored = picked != null ? picked.Mirrored : layer.IsPair() && Placement.IsMirroredSide(layer, point);
+                    _grab = Placement.Inverse(Placement.Rotation(layer)) * Unmirrored(point, _grabMirrored);
                 }
             }
 
@@ -171,7 +185,7 @@ namespace PeakLayers
             {
                 if (mouse.leftButton.isPressed)
                 {
-                    Placement.MoveTo(Layers[_selected], _grab, HeadDirection(rig, uv));
+                    Placement.MoveTo(Layers[_selected], _grab, Unmirrored(HeadDirection(rig, uv), _grabMirrored));
                     LayerRig.RebuildFor(null);
                 }
                 else
@@ -185,9 +199,11 @@ namespace PeakLayers
             {
                 // Spin about the point under the cursor, so the item turns in place.
                 Layer layer = Layers[_selected];
-                Vector3 point = HeadDirection(rig, uv);
+                Vector3 cursor = HeadDirection(rig, uv);
+                bool mirrored = _dragging ? _grabMirrored : layer.IsPair() && Placement.IsMirroredSide(layer, cursor);
+                Vector3 point = Unmirrored(cursor, mirrored);
                 Vector3 grab = _dragging ? _grab : Placement.Inverse(Placement.Rotation(layer)) * point;
-                layer.Roll = Placement.WrapDegrees(layer.Roll + Mathf.Sign(scroll) * RollPerNotch);
+                layer.Roll = Placement.WrapDegrees(layer.Roll + Mathf.Sign(scroll) * (mirrored ? -RollPerNotch : RollPerNotch));
                 Placement.MoveTo(layer, grab, point);
                 LayerRig.RebuildFor(null);
                 _commitAt = Time.unscaledTime + RollCommitDelay;
@@ -201,7 +217,10 @@ namespace PeakLayers
             LocalLayers.Commit();
         }
 
-        private bool HasSelection() { return _selected >= 0 && _selected < Layers.Count; }
+        /// <summary>A pair is stored as its unmirrored half, so work done on the other half is mirrored first.</summary>
+        private static Vector3 Unmirrored(Vector3 point, bool mirrored) { return mirrored ? Placement.Mirror(point) : point; }
+
+        private bool HasSelection() { return _selected >= 0 && _selected < Layers.Count && Layers[_selected].Type == _editing; }
 
         private LayerRig PreviewRig()
         {
@@ -230,12 +249,14 @@ namespace PeakLayers
         }
 
         /// <summary>
-        /// Finds the topmost item drawn at a point by rendering the preview with one item at a time and looking for
+        /// Finds the topmost card of the open tab's type at a point, or null, by rendering the preview with one item at a time and looking for
         /// a changed pixel. Slower than maths, but correct for any texture and only done on a click.
         /// </summary>
-        private int PickLayer(LayerRig rig, Vector2 uv)
+        private LayerRig.Card PickCard(LayerRig rig, Vector2 uv)
         {
-            if (rig.Cards.Count == 0) return -1;
+            List<LayerRig.Card> candidates = rig.Cards.Where(c => Layers[c.LayerIndex].Type == _editing)
+                .OrderByDescending(c => c.Material.renderQueue).ToList();
+            if (candidates.Count == 0) return null;
             Camera camera = _manager.dummyCamera;
             RenderTexture shown = camera.targetTexture;
             RenderTexture previous = RenderTexture.active;
@@ -258,7 +279,7 @@ namespace PeakLayers
                 camera.targetTexture = target;
                 foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = true;
                 Color32[] bare = Snapshot();
-                foreach (LayerRig.Card card in rig.Cards.OrderByDescending(c => c.Material.renderQueue))
+                foreach (LayerRig.Card card in candidates)
                 {
                     card.Renderer.forceRenderingOff = false;
                     Color32[] worn = Snapshot();
@@ -266,10 +287,10 @@ namespace PeakLayers
                     for (int i = 0; i < worn.Length; i++)
                     {
                         int change = Mathf.Abs(worn[i].r - bare[i].r) + Mathf.Abs(worn[i].g - bare[i].g) + Mathf.Abs(worn[i].b - bare[i].b);
-                        if (change > PickThreshold) return card.LayerIndex;
+                        if (change > PickThreshold) return card;
                     }
                 }
-                return -1;
+                return null;
             }
             finally
             {
@@ -292,10 +313,10 @@ namespace PeakLayers
 
         private void OnGUI()
         {
-            if (!_editing || Layers == null) return;
+            if (_editing == null || Layers == null) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(GuiScale, GuiScale, 1f));
             _window.height = 0f; // Let it shrink again when items are removed.
-            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"Accessories ({Layers.Count}/{Layer.Budget})");
+            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"{(_editing == LayerType.Eyes ? "Eyes" : "Accessories")} (all items: {Layers.Count}/{Layer.Budget})");
         }
 
         private void DrawWindow(int id)
@@ -303,8 +324,10 @@ namespace PeakLayers
             bool changed = false;
             // Decided up front: controls must not appear or vanish halfway through a click.
             bool showReset = HasSelection();
-            bool scrolls = Layers.Count > VisibleRows;
-            GUILayout.Label(Help);
+            // Only the open tab's type, since the order between types is fixed.
+            List<int> rows = Enumerable.Range(0, Layers.Count).Where(i => Layers[i].Type == _editing).ToList();
+            bool scrolls = rows.Count > VisibleRows;
+            GUILayout.Label(_editing == LayerType.Eyes ? Help + PairHelp : Help);
             // Short lists get their natural height. A scroll view that is slightly too low shows scrollbars, and those
             // take up room themselves, so it can stay too low after the list grows. Hence no horizontal one either.
             if (scrolls)
@@ -313,18 +336,20 @@ namespace PeakLayers
                     GUILayout.Height(VisibleRows * RowHeight));
             }
             // Top of the list is drawn on top.
-            for (int i = Layers.Count - 1; i >= 0; i--)
+            for (int row = rows.Count - 1; row >= 0; row--)
             {
+                int i = rows[row];
                 Layer layer = Layers[i];
                 GUILayout.BeginHorizontal();
                 string label = Catalog.Find(layer) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
                 if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(LabelWidth)) && i != _selected) _selected = i;
-                if (GUILayout.Button("Up") && i < Layers.Count - 1) { Swap(i, i + 1); changed = true; }
-                if (GUILayout.Button("Down") && i > 0) { Swap(i, i - 1); changed = true; }
+                if (GUILayout.Button("Up") && row < rows.Count - 1) { Swap(i, rows[row + 1]); changed = true; }
+                if (GUILayout.Button("Down") && row > 0) { Swap(i, rows[row - 1]); changed = true; }
                 if (GUILayout.Button("X"))
                 {
                     Layers.RemoveAt(i);
-                    if (_selected >= i) _selected--;
+                    if (_selected == i) _selected = row > 0 ? rows[row - 1] : -1;
+                    else if (_selected > i) _selected--;
                     changed = true;
                 }
                 GUILayout.EndHorizontal();
@@ -343,8 +368,8 @@ namespace PeakLayers
 
         private static string Label(string item)
         {
-            const string prefix = "Accessory_";
-            return (item.StartsWith(prefix) ? item.Substring(prefix.Length) : item).Replace('_', ' ');
+            string prefix = new[] { "Accessory_", "Eye_" }.FirstOrDefault(p => item.StartsWith(p)) ?? "";
+            return item.Substring(prefix.Length).Replace('_', ' ');
         }
 
         private void Swap(int from, int to)
@@ -353,11 +378,19 @@ namespace PeakLayers
             _selected = to;
         }
 
+        private static void StoreVanilla(LayerType type)
+        {
+            int index = VanillaIndex(type, out _);
+            if (index < 0) return; // Nothing to store, so the game keeps the last one.
+            if (type == LayerType.Accessory) CharacterCustomization.SetCharacterAccessory(index);
+            else if (type == LayerType.Eyes) CharacterCustomization.SetCharacterEyes(index);
+        }
+
         private void ApplyListChange()
         {
             _dragging = false;
             LocalLayers.Commit();
-            CharacterCustomization.SetCharacterAccessory(VanillaIndex(LayerType.Accessory, out _));
+            if (_editing != null) StoreVanilla(_editing.Value);
             _manager.dummy.UpdateDummy();
             Highlight(_manager);
         }

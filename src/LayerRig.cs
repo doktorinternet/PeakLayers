@@ -17,7 +17,17 @@ namespace PeakLayers
             public CustomizationOption Option;
             public Renderer Renderer;
             public Material Material;
-            public Transform Base; // The vanilla card this one was cloned from.
+            public Renderer Base; // The vanilla card this one was cloned from.
+            public bool Mirrored; // The other half of a pair.
+        }
+
+        /// <summary>A card that should exist.</summary>
+        private struct Wanted
+        {
+            public int LayerIndex;
+            public CustomizationOption Option;
+            public Renderer Base;
+            public bool Mirrored;
         }
 
         private const int EyeQueue = 3008;
@@ -32,6 +42,7 @@ namespace PeakLayers
 
         private static readonly int SkinColor = Shader.PropertyToID("_SkinColor");
         private static readonly int Spin = Shader.PropertyToID("_Spin");
+        private static readonly int EyePosition = Shader.PropertyToID("_EyePosition");
 
         private static readonly List<LayerRig> All = new List<LayerRig>();
 
@@ -41,6 +52,8 @@ namespace PeakLayers
         private Renderer _accessory;
         private Renderer _mouth;
         private Renderer _thirdEye;
+        private Renderer _eye; // Null if this head has no ordinary pair of eyes.
+        private Renderer _mirroredEye;
         // Types with items we could not find, and the options that were searched.
         private readonly Dictionary<LayerType, CustomizationOption[]> _missing = new Dictionary<LayerType, CustomizationOption[]>();
         private float _nextRetry;
@@ -49,7 +62,7 @@ namespace PeakLayers
 
         public IReadOnlyList<Card> Cards => _cards;
 
-        public static void Attach(PhotonPlayer owner, Renderer accessory, Renderer mouth, GameObject thirdEye)
+        public static void Attach(PhotonPlayer owner, Renderer accessory, Renderer mouth, GameObject thirdEye, Renderer[] eyes)
         {
             if (owner == null || accessory == null || mouth == null) return;
             GameObject face = accessory.transform.parent.gameObject;
@@ -63,7 +76,20 @@ namespace PeakLayers
             rig._accessory = accessory;
             rig._mouth = mouth;
             rig._thirdEye = thirdEye != null ? thirdEye.GetComponent<Renderer>() : null;
+            rig.FindEyes(eyes);
             rig.Rebuild();
+        }
+
+        private void FindEyes(Renderer[] eyes)
+        {
+            _eye = _mirroredEye = null;
+            // The game lists the third eye here too, but it comes and goes with the accessory.
+            Renderer[] pair = eyes == null ? new Renderer[0] : eyes.Where(eye => eye != null && eye != _thirdEye).ToArray();
+            if (pair.Length != 2) return;
+            // Each side has its own mirrored mesh, so tell them apart instead of trusting their order.
+            bool firstIsLeft = Placement.IsLeftOf(pair[0].transform.localRotation, pair[1].transform.localRotation);
+            _eye = pair[firstIsLeft ? 1 : 0];
+            _mirroredEye = pair[firstIsLeft ? 0 : 1];
         }
 
         /// <summary>Redraws every head belonging to a player. Null means the local player.</summary>
@@ -89,67 +115,92 @@ namespace PeakLayers
             bool replaceAccessory = look != null && look.Edits(LayerType.Accessory);
             _accessory.forceRenderingOff = replaceAccessory;
             if (_thirdEye != null) _thirdEye.forceRenderingOff = replaceAccessory;
+            if (_eye != null) _eye.forceRenderingOff = _mirroredEye.forceRenderingOff = look != null && look.Edits(LayerType.Eyes);
 
-            var wanted = new List<KeyValuePair<int, CustomizationOption>>();
+            var wanted = new List<Wanted>();
+            int items = 0;
             _missing.Clear();
-            for (int i = 0; layers != null && i < layers.Count && wanted.Count < Layer.Budget; i++)
+            for (int i = 0; layers != null && i < layers.Count && items < Layer.Budget; i++)
             {
                 if (!Catalog.IsSupported(layers[i].Type)) continue;
                 CustomizationOption option = Catalog.Find(layers[i]);
-                if (option != null) wanted.Add(new KeyValuePair<int, CustomizationOption>(i, option));
-                else _missing[layers[i].Type] = Catalog.Options(layers[i].Type);
+                if (option == null)
+                {
+                    _missing[layers[i].Type] = Catalog.Options(layers[i].Type);
+                    continue;
+                }
+                items++;
+                if (layers[i].Type == LayerType.Eyes)
+                {
+                    if (_eye == null) continue;
+                    wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _eye });
+                    wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _mirroredEye, Mirrored = true });
+                }
+                else
+                {
+                    // The third eye is a real eye with its own card and shader settings, not an accessory texture.
+                    wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = option.isThirdEye && _thirdEye != null ? _thirdEye : _accessory });
+                }
             }
 
             // While dragging only the placement changes, so existing cards are reused.
             bool same = wanted.Count == _cards.Count;
             for (int i = 0; same && i < wanted.Count; i++)
             {
-                same = _cards[i].Option == wanted[i].Value && _cards[i].Renderer != null;
+                same = _cards[i].Option == wanted[i].Option && _cards[i].Base == wanted[i].Base && _cards[i].Renderer != null;
             }
             if (!same)
             {
                 Clear();
-                foreach (var pair in wanted) _cards.Add(CreateCard(pair.Value));
+                foreach (Wanted card in wanted) _cards.Add(CreateCard(card));
                 AssignDrawOrder();
             }
 
             for (int i = 0; i < _cards.Count; i++)
             {
                 Card card = _cards[i];
-                card.LayerIndex = wanted[i].Key;
+                card.LayerIndex = wanted[i].LayerIndex;
+                Layer layer = layers[card.LayerIndex];
                 Transform t = card.Renderer.transform;
-                t.localPosition = card.Base.localPosition;
-                t.localScale = card.Base.localScale;
-                t.localRotation = Placement.Rotation(layers[card.LayerIndex]) * card.Base.localRotation;
+                Transform vanilla = card.Base.transform;
+                t.localPosition = vanilla.localPosition;
+                t.localScale = vanilla.localScale;
+                t.localRotation = (card.Mirrored ? Placement.MirroredRotation(layer) : Placement.Rotation(layer)) * vanilla.localRotation;
             }
             MirrorFaceState();
         }
 
-        private Card CreateCard(CustomizationOption option)
+        private Card CreateCard(Wanted wanted)
         {
-            // The third eye is a real eye with its own card and shader settings, not an accessory texture.
-            bool thirdEye = option.isThirdEye && _thirdEye != null;
-            Renderer source = thirdEye ? _thirdEye : _accessory;
+            Renderer source = wanted.Base;
             Renderer clone = Instantiate(source.gameObject, source.transform.parent).GetComponent<Renderer>();
-            clone.name = "PeakLayers " + option.name;
+            clone.name = "PeakLayers " + wanted.Option.name;
             clone.forceRenderingOff = false;
             var material = new Material(source.sharedMaterial);
-            if (!thirdEye) material.SetTexture(MainTex, option.texture);
+            if (source != _thirdEye) material.SetTexture(MainTex, wanted.Option.texture);
             clone.sharedMaterial = material;
             clone.gameObject.SetActive(true);
-            return new Card { Option = option, Renderer = clone, Material = material, Base = source.transform };
+            return new Card { Option = wanted.Option, Renderer = clone, Material = material, Base = source, Mirrored = wanted.Mirrored };
         }
 
-        /// <summary>Later layers draw on top, except that "under eye" items stay below the eyes as in vanilla.</summary>
+        /// <summary>
+        /// Later layers draw on top of earlier ones of the same type. Between types it is as in vanilla: "under eye"
+        /// accessories, then eyes, then other accessories.
+        /// </summary>
         private void AssignDrawOrder()
         {
-            int under = _cards.Count(c => c.Option.drawUnderEye);
-            int over = 0;
+            int under = _cards.Count(c => !IsPairCard(c) && c.Option.drawUnderEye);
+            int eye = EyeQueue;
+            // Leave the eyes' own queue free even if we draw none, since the vanilla ones may be showing.
+            int over = EyeQueue + System.Math.Max(1, _cards.Count(IsPairCard));
             foreach (Card card in _cards)
             {
-                card.Material.renderQueue = card.Option.drawUnderEye ? EyeQueue - under-- : EyeQueue + 1 + over++;
+                if (IsPairCard(card)) card.Material.renderQueue = eye++;
+                else card.Material.renderQueue = card.Option.drawUnderEye ? EyeQueue - under-- : over++;
             }
         }
+
+        private bool IsPairCard(Card card) { return card.Base == _eye || card.Base == _mirroredEye; }
 
         private void LateUpdate()
         {
@@ -187,13 +238,25 @@ namespace PeakLayers
                 {
                     if (_faceState[i].HasValue && material.HasProperty(FaceState[i])) material.SetFloat(FaceState[i], _faceState[i].Value);
                 }
-                if (card.Option.isThirdEye && _thirdEye != null)
-                {
-                    Material eye = _thirdEye.sharedMaterial;
-                    material.SetTexture(MainTex, eye.GetTexture(MainTex));
-                    material.SetColor(SkinColor, eye.GetColor(SkinColor));
-                    CopyFloat(eye, material, Spin);
-                }
+                if (card.Base != _accessory) MirrorEye(card, material);
+            }
+        }
+
+        /// <summary>
+        /// Skin colour, gaze and spinning come from the vanilla eye. So does its texture while the game shows a special
+        /// one, such as passed out, dead or zombie. Those are not items, so reviving brings our own back by itself.
+        /// </summary>
+        private void MirrorEye(Card card, Material material)
+        {
+            Material eye = card.Base.sharedMaterial;
+            Texture shown = eye.GetTexture(MainTex);
+            bool own = card.Base != _thirdEye && (shown == null || Catalog.IsItemTexture(LayerType.Eyes, shown));
+            material.SetTexture(MainTex, own ? card.Option.texture : shown);
+            material.SetColor(SkinColor, eye.GetColor(SkinColor));
+            CopyFloat(eye, material, Spin);
+            if (eye.HasProperty(EyePosition))
+            {
+                material.SetVector(EyePosition, Placement.Gaze(card.Renderer.transform.localRotation, eye.GetVector(EyePosition)));
             }
         }
 
