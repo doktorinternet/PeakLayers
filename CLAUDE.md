@@ -24,12 +24,21 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 | `LayerRig.cs` | Draws one player's layers on one head |
 | `Catalog.cs` | Finds the game's cosmetics by name; which types are supported |
 | `PassportEditor.cs` | Mouse editing, item picking, list window |
-| `LayerSync.cs` | Sharing through a Photon player property |
+| `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
-| `Layer.cs`, `Placement.cs`, `LayerCodec.cs` | Data, head maths, network format |
+| `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | Data, head maths, network format |
 
 `Layer`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
+
+## Keep sync separate
+
+Sync is tested with real players only at the end of 1.0, so problems found then must be fixable in `src/Sync/` alone.
+
+- The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLayers` (in `LayerRig`).
+- Sync uses only `LocalLayers.Items`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Layer` and `Plugin`.
+- The local player's look, editing and saving must work without sync. Never route them through it.
+- New item types and fields go through `Layer`; only `LayerCodec` knows how they are sent.
 
 ## Rules that keep sync correct
 

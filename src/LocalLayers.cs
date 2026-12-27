@@ -8,6 +8,9 @@ namespace PeakLayers
     {
         private static string _path;
 
+        /// <summary>Raised after a finished change. Sync listens to this, so nothing here depends on it.</summary>
+        public static event Action Committed;
+
         /// <summary>Bottom to top. Null until the player first opens the accessory tab with this mod.</summary>
         public static List<Layer> Items { get; private set; }
 
@@ -25,12 +28,12 @@ namespace PeakLayers
             Commit();
         }
 
-        /// <summary>Redraws, saves and sends. Call once per finished change, not every frame of a drag.</summary>
+        /// <summary>Redraws, saves and tells listeners. Call once per finished change, not every frame of a drag.</summary>
         public static void Commit()
         {
             LayerRig.RebuildFor(null);
             Plugin.Guard("save layers", () => LayerFile.Save(_path, Items));
-            Plugin.Guard("send layers", LayerSync.Publish);
+            Committed?.Invoke();
         }
     }
 }

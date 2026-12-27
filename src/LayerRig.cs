@@ -82,7 +82,8 @@ namespace PeakLayers
 
         private void Rebuild()
         {
-            List<Layer> layers = LayerSync.LayersOf(_owner);
+            // Null means "no data", which must leave the player's normal look alone.
+            List<Layer> layers = _owner.IsLocal ? LocalLayers.Items : LayerSync.RemoteLayers(_owner);
             _accessory.forceRenderingOff = layers != null;
             if (_thirdEye != null) _thirdEye.forceRenderingOff = layers != null;
 
