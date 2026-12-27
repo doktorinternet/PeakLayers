@@ -63,7 +63,7 @@ namespace PeakLayers
             Plugin.Guard("change layers", () =>
             {
                 __instance.GetComponent<PassportEditor>().OnOptionClicked(clicked);
-                topIndex = PassportEditor.VanillaIndex(out top);
+                topIndex = PassportEditor.VanillaIndex(LayerType.Accessory, out top);
             });
             if (top == null) return;
             option = top;
@@ -94,7 +94,7 @@ namespace PeakLayers
     {
         private static void Prefix(Customization.Type type)
         {
-            if (type == Customization.Type.Accessory) Plugin.Guard("import accessory", PassportEditor.ImportIfNeeded);
+            if (type == Customization.Type.Accessory) Plugin.Guard("import accessory", () => PassportEditor.ImportIfNeeded(LayerType.Accessory));
         }
     }
 }

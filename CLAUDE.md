@@ -22,21 +22,22 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 | `Plugin.cs` | Entry point; `Guard` wraps everything that runs inside game methods |
 | `Patches.cs` | All Harmony patches |
 | `LayerRig.cs` | Draws one player's layers on one head |
-| `Catalog.cs` | Finds the game's cosmetics by name; which types are supported |
+| `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, item picking, list window |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
-| `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | Data, head maths, network format |
+| `Look.cs` | One player's items, and which types they have edited |
+| `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | One item, head maths, network format |
 
-`Layer`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
+`Layer`, `Look`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
 
 ## Keep sync separate
 
 Sync is tested with real players only at the end of 1.0, so problems found then must be fixable in `src/Sync/` alone.
 
-- The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLayers` (in `LayerRig`).
-- Sync uses only `LocalLayers.Items`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Layer` and `Plugin`.
+- The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLook` (in `LayerRig`).
+- Sync uses only `LocalLayers.Look`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Look`, `Layer` and `Plugin`.
 - The local player's look, editing and saving must work without sync. Never route them through it.
 - New item types and fields go through `Layer`; only `LayerCodec` knows how they are sent.
 
@@ -45,7 +46,9 @@ Sync is tested with real players only at the end of 1.0, so problems found then 
 MultiCosmetic, the older mod in this area, breaks most of these; its players turn bald.
 
 - Redraw when the game's cosmetic data arrives **and** when ours does. Never rely on their order.
-- `null` layers mean "no data": leave that player's vanilla look alone. An empty list means "wears nothing".
+- A `null` look means "no data": leave that player's vanilla look alone. The same goes for each type where
+  `Look.Edits` is false. An edited type with no items means "wears none of this type".
+- Data from 0.2.0 does not list edited types. It speaks for accessories only (`Look.AccessoriesOnly`).
 - Identify items by asset name, never by index. Indices differ between players' mod setups.
 - Skip items that cannot be found, but keep them in the saved list.
 - `LocalLayers` is the only source of truth for the local player. Ignore our own data echoed by the server.
@@ -63,6 +66,7 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009.
 - Eyes are two mirrored cards. The third eye is an accessory option that uses an eye card instead of the accessory card.
 - `Accessory_None` is index 0. `CustomizationOption.isBlank` exists but is not set on it; use `Catalog.IsNone`.
+- Eyes, mouths and hats have no "none" entry. Their index 0 is an ordinary item (`Eye_Basic`, `Mouth_Smile`, `Hat_0_Cap`).
 - `CharacterCustomization.OnPlayerDataChange` also draws the ending cutscene doubles by temporarily swapping `refs`.
 - The mouth renderer is hidden and faded together with the face, so layers mirror it instead of patching each state.
 - Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
-using Photon.Pun;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -33,7 +32,9 @@ namespace PeakLayers
         private Vector2 _scroll;
         private Rect _window = new Rect(20f, 200f, 330f, 0f);
 
-        private static List<Layer> Layers => LocalLayers.Items;
+        private static List<Layer> Layers => LocalLayers.Look?.Items;
+
+        private static bool Edits(LayerType type) { return LocalLayers.Look != null && LocalLayers.Look.Edits(type); }
 
         private void Awake()
         {
@@ -46,17 +47,14 @@ namespace PeakLayers
 
         // ---- Called from patches ----
 
-        public static void ImportIfNeeded()
+        public static void ImportIfNeeded(LayerType type)
         {
-            if (Layers != null) return;
-            var data = GameHandler.GetService<PersistentPlayerDataService>().GetPlayerData(PhotonNetwork.LocalPlayer);
-            CustomizationOption worn = Catalog.Accessories[CharacterCustomization.GetAccessoryIndex(data)];
-            LocalLayers.ImportVanilla(Catalog.IsNone(worn) ? null : worn.name);
+            if (!Edits(type)) LocalLayers.ImportVanilla(type, Catalog.WornItem(type));
         }
 
         public void OnOptionClicked(CustomizationOption option)
         {
-            ImportIfNeeded();
+            ImportIfNeeded(LayerType.Accessory);
             bool addCopy = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
             int existing = Layers.FindLastIndex(layer => IsAccessory(layer, option.name));
             if (Catalog.IsNone(option))
@@ -83,18 +81,20 @@ namespace PeakLayers
             LocalLayers.Commit();
         }
 
-        /// <summary>What the game itself should store as the worn accessory: our top item, or blank.</summary>
-        public static int VanillaIndex(out CustomizationOption option)
+        /// <summary>
+        /// What the game itself should store as the worn item of a type: our top one, or the "none" entry. Returns -1
+        /// and null if nothing is worn and the type has no such entry.
+        /// </summary>
+        public static int VanillaIndex(LayerType type, out CustomizationOption option)
         {
-            CustomizationOption[] all = Catalog.Accessories;
-            option = Layers.AsEnumerable().Reverse().Select(Catalog.Find).FirstOrDefault(o => o != null)
-                ?? all[0];
-            return System.Array.IndexOf(all, option);
+            Layer top = LocalLayers.Look.Top(type, layer => Catalog.Find(layer) != null);
+            option = top != null ? Catalog.Find(top) : Catalog.None(type);
+            return option == null ? -1 : System.Array.IndexOf(Catalog.Options(type), option);
         }
 
         public static void Highlight(PassportManager manager)
         {
-            if (manager.activeType != Customization.Type.Accessory || Layers == null) return;
+            if (manager.activeType != Customization.Type.Accessory || !Edits(LayerType.Accessory)) return;
             foreach (PassportButton button in manager.buttons)
             {
                 CustomizationOption option = ButtonOption(button);
@@ -115,7 +115,7 @@ namespace PeakLayers
 
         private void Update()
         {
-            bool editing = _manager.isOpen && _manager.activeType == Customization.Type.Accessory && Layers != null;
+            bool editing = _manager.isOpen && _manager.activeType == Customization.Type.Accessory && Edits(LayerType.Accessory);
             if (editing != _editing)
             {
                 _editing = editing;
@@ -344,7 +344,7 @@ namespace PeakLayers
         {
             _dragging = false;
             LocalLayers.Commit();
-            CharacterCustomization.SetCharacterAccessory(VanillaIndex(out _));
+            CharacterCustomization.SetCharacterAccessory(VanillaIndex(LayerType.Accessory, out _));
             _manager.dummy.UpdateDummy();
             Highlight(_manager);
         }

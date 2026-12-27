@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Tests.cs" />
-    <Compile Include="..\src\Layer.cs;..\src\Placement.cs;..\src\Sync\LayerCodec.cs;..\src\LayerFile.cs" />
+    <Compile Include="..\src\Layer.cs;..\src\Look.cs;..\src\Placement.cs;..\src\Sync\LayerCodec.cs;..\src\LayerFile.cs" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
     <Reference Include="$(Managed)\Newtonsoft.Json.dll" />
   </ItemGroup>
