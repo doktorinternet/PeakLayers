@@ -76,6 +76,44 @@ Check(reachable > 10000, "enough reachable drags were tested");
     Check(dragged > 2000, "enough mirrored drags were tested");
 }
 
+// Hats: dragged by tilting, turned about their own axis.
+{
+    for (int n = 0; n < 20000; n++)
+    {
+        var hat = new Layer("Hat") { Type = LayerType.Hat, Yaw = rng.Next(-180, 181), Pitch = rng.Next(-90, 91), Roll = rng.Next(-180, 181) };
+        Quaternion start = Placement.Rotation(hat);
+        Vector3 a = Dir(rng.Next(-180, 181), rng.Next(-90, 91)), b = Dir(rng.Next(-180, 181), rng.Next(-90, 91)), v = Dir(rng.Next(-180, 181), rng.Next(-90, 91));
+
+        var copy = new Layer("Hat"); Placement.SetRotation(copy, start);
+        Check(Dist(Placement.Rotation(copy) * v, start * v) < 3e-3, "a rotation survives being stored as angles");
+        Placement.Tilt(copy, start, a, a);
+        Check(Dist(Placement.Rotation(copy) * v, start * v) < 3e-3, "clicking a hat without moving must not move it");
+        if (Dist(a, new Vector3(-b.x, -b.y, -b.z)) < 0.05f) continue;
+        Placement.Tilt(copy, start, a, b);
+        Check(Dist(Placement.Rotation(copy) * (Placement.Inverse(start) * a), b) < 5e-3, "the grabbed point of a hat follows the cursor");
+
+        Vector3 up = start * new Vector3(0, 1, 0);
+        Placement.Twist(hat, 5);
+        Check(Dist(Placement.Rotation(hat) * new Vector3(0, 1, 0), up) < 3e-3, "turning a hat does not tilt it");
+    }
+    var cap = new Layer("Hat"); for (int i = 0; i < 36; i++) Placement.Twist(cap, 5);
+    Check(Math.Abs(Math.Abs(cap.Yaw) - 180) < 0.1 && Math.Abs(cap.Pitch) < 0.1 && Math.Abs(cap.Roll) < 0.1, "a cap can be worn backwards");
+    // Over the top of the head, where MoveTo would spin it: a small step stays small.
+    var top = new Layer("Hat"); Vector3 brim = Dir(0, 0); float worst = 0; Vector3 last = brim;
+    for (int i = 0; i <= 400; i++)
+    {
+        Placement.Tilt(top, Placement.Rotation(new Layer("Hat")), Dir(0, 90), new Vector3(0.4f * (float)Math.Sin(i / 40.0), 1, 0.01f));
+        Vector3 now = Placement.Rotation(top) * brim; worst = Math.Max(worst, Dist(now, last)); last = now;
+    }
+    Check(worst < 0.03f, "a hat held by the top does not spin, worst step " + worst);
+
+    var look = new Look(); look.Import(LayerType.Hat, "Hat_0_Cap"); Placement.Twist(look.Items[0], 180);
+    var back = LayerCodec.Decode(LayerCodec.Encode(look));
+    Check(back.Items.Count == 1 && back.Items[0].Type == LayerType.Hat && Math.Abs(Math.Abs(back.Items[0].Yaw) - 180) < 0.1 && back.Edits(LayerType.Hat) && !back.Edits(LayerType.Mouth), "a placed hat is sent as a hat");
+    look.Items.Clear(); back = LayerCodec.Decode(LayerCodec.Encode(look));
+    Check(back.Edits(LayerType.Hat) && back.Items.Count == 0, "wearing no hat is sent");
+}
+
 // Gaze: however an eye is turned, its pupil moves the way an upright eye's would.
 {
     Quaternion left = new(-0.579f, 0.406f, 0.406f, 0.579f), right = new(-0.406f, 0.579f, 0.579f, 0.406f), third = new(-0.603f, 0.603f, 0.369f, 0.369f), front = new(-0.5f, 0.5f, 0.5f, 0.5f);

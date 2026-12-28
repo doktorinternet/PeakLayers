@@ -41,7 +41,7 @@ namespace PeakLayers
         /// <summary>Whether this version can draw a type. Others can be looked up, but keep their vanilla look.</summary>
         public static bool IsSupported(LayerType type)
         {
-            return type == LayerType.Accessory || type == LayerType.Eyes || type == LayerType.Mouth;
+            return type == LayerType.Accessory || type == LayerType.Eyes || type == LayerType.Mouth || type == LayerType.Hat;
         }
 
         /// <summary>Null if the item is unknown here, for example because it comes from a pack that is not installed.</summary>
@@ -93,6 +93,20 @@ namespace PeakLayers
         public static bool IsNone(CustomizationOption option)
         {
             return option.isBlank || option == None((LayerType)option.type);
+        }
+
+        /// <summary>Index of the hat that a player's outfit forces on them, or -1. It need not be one players can pick.</summary>
+        public static int OutfitHat(Photon.Realtime.Player player)
+        {
+            PersistentPlayerData data = GameHandler.GetService<PersistentPlayerDataService>().GetPlayerData(player);
+            CustomizationOption outfit = Singleton<Customization>.Instance.fits[CharacterCustomization.GetFitIndex(data)];
+            return outfit.overrideHat ? outfit.overrideHatIndex : -1;
+        }
+
+        /// <summary>Index of the hat the game itself has a player wearing, if their outfit allows it.</summary>
+        public static int VanillaHat(Photon.Realtime.Player player)
+        {
+            return GameHandler.GetService<PersistentPlayerDataService>().GetPlayerData(player).customizationData.currentHat;
         }
 
         /// <summary>Name of the item the game itself has the local player wearing, or null for none.</summary>

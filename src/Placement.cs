@@ -13,6 +13,9 @@ namespace PeakLayers
         /// <summary>Radius of the vanilla face cards in Face units (the head itself is about 1.16).</summary>
         public const float CardRadius = 1.2f;
 
+        /// <summary>Radius used for dragging hats, which stick out from the head.</summary>
+        public const float HatRadius = 1.6f;
+
         /// <summary>How far each vanilla eye is turned from straight ahead, in degrees.</summary>
         public const float EyeYaw = 20f;
 
@@ -97,6 +100,44 @@ namespace PeakLayers
             if (target.x * target.x + target.z * target.z > 1e-6f && w.x * w.x + w.z * w.z > 1e-6f)
             {
                 layer.Yaw = WrapDegrees((float)((Math.Atan2(target.x, target.z) - Math.Atan2(w.x, w.z)) / Rad));
+            }
+        }
+
+        /// <summary>
+        /// Turns the layer the shortest way that takes <paramref name="from"/> to <paramref name="to"/> (directions in
+        /// Face space), starting from <paramref name="start"/>. For hats: they sit on top of the head, where keeping an
+        /// item upright as <see cref="MoveTo"/> does would make it spin at the slightest movement.
+        /// </summary>
+        public static void Tilt(Layer layer, Quaternion start, Vector3 from, Vector3 to)
+        {
+            from = Unit(from);
+            to = Unit(to);
+            float w = 1f + Dot(from, to);
+            if (w < 1e-4f) return; // Exactly opposite: every way is as short, so wait for the next movement.
+            float x = from.y * to.z - from.z * to.y, y = from.z * to.x - from.x * to.z, z = from.x * to.y - from.y * to.x;
+            float scale = 1f / (float)Math.Sqrt(x * x + y * y + z * z + w * w);
+            SetRotation(layer, new Quaternion(x * scale, y * scale, z * scale, w * scale) * start);
+        }
+
+        /// <summary>Turns the layer about its own upright axis, like a hat being turned on the head.</summary>
+        public static void Twist(Layer layer, float degrees) { SetRotation(layer, Rotation(layer) * Axis(0, 1, 0, degrees)); }
+
+        /// <summary>The opposite of <see cref="Rotation"/>.</summary>
+        public static void SetRotation(Layer layer, Quaternion rotation)
+        {
+            Vector3 right = rotation * new Vector3(1, 0, 0), up = rotation * new Vector3(0, 1, 0), forward = rotation * new Vector3(0, 0, 1);
+            double level = Math.Sqrt(forward.x * forward.x + forward.z * forward.z);
+            layer.Pitch = (float)(Math.Atan2(-forward.y, level) / Rad);
+            if (level > 1e-3)
+            {
+                layer.Yaw = (float)(Math.Atan2(forward.x, forward.z) / Rad);
+                layer.Roll = (float)(Math.Atan2(right.y, up.y) / Rad);
+            }
+            else
+            {
+                // Facing straight up or down, yaw and roll turn about the same axis, so use only one.
+                layer.Yaw = (float)(Math.Atan2(-right.z, right.x) / Rad);
+                layer.Roll = 0f;
             }
         }
 
