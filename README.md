@@ -76,7 +76,8 @@ Your look is saved in `BepInEx/config/PeakLayers.json`.
 ## Multiplayer
 
 Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes, top mouth and hat in
-their normal positions, and look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
+their normal positions, and look normal to you. If you take off your hat they see none, but after taking off all eyes or all
+mouths they still see the last one you wore, since the game cannot show a face without them. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
 
 Everyone needs 0.2.0 or later. Players on 0.1.0 and 0.2.0 see each other's normal look.
@@ -131,7 +132,8 @@ Alone:
     still changes with the outfit.
 19. Wear a bundled-up outfit. Its hood sits normally and cannot be dragged. Your own hat returns with another outfit.
 20. In first person a moved hat is not in view, and its shadow on the ground is moved too. Without a hat there is no hat shadow.
-21. Your moved hat shows in the ending cutscenes and when you look like a chicken.
+21. Your moved hat shows in the ending cutscenes and when you look like a chicken. Take off the hat and restart: you still have
+    none, and the log has no errors.
 
 22. The list page slides in and out with the passport and matches its margins, font, colours and sounds. The help on the
     passport's upper page changes with the tab. List items rise when hovered, and do not move when clicked.
@@ -174,7 +176,9 @@ With a second player:
 
 42. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
 43. Join in both orders. Nobody loses their accessories.
-44. A player without the mod looks normal to you and sees only your top item.
+44. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
+    your hat: they see none, also when they join later, and nothing breaks for them. Take off all eyes and mouths: they see
+    the last ones you wore.
 45. Use a cosmetic pack only one of you has. Only that item is skipped.
 46. Both wear 32 items. The frame rate stays acceptable.
 

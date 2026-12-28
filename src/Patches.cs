@@ -58,17 +58,35 @@ namespace PeakLayers
             if (!Catalog.IsSupported(type)) return;
             CustomizationOption clicked = option;
             CustomizationOption top = null;
-            int topIndex = -1;
             Plugin.Guard("change layers", () =>
             {
                 if (!__instance.GetComponent<PassportEditor>().OnOptionClicked(clicked)) return;
-                topIndex = PassportEditor.VanillaIndex(type, out top);
+                top = VanillaLook.Choice(type);
             });
             // Nothing to store instead: the game stores the clicked item, as without the mod. After taking off the
-            // last eyes, mouth or hat, that is what players without the mod still see.
+            // last eyes or mouth, that is what players without the mod still see.
             if (top == null) return;
             option = top;
-            index = topIndex;
+            index = System.Array.IndexOf(Catalog.Options(type), top);
+        }
+
+        // Taking off the hat is something the game's own method cannot store.
+        private static void Postfix(CustomizationOption option)
+        {
+            if (option.type == Customization.Type.Hat) Plugin.Guard("store the worn hat", () => VanillaLook.Store(LayerType.Hat));
+        }
+    }
+
+    /// <summary>
+    /// On joining a room the game wears what it saved in Steam, by index. That can differ from our look: the player took
+    /// off their hat, cosmetic packs changed, or the game picked something at random because nothing was saved.
+    /// </summary>
+    [HarmonyPatch(typeof(CharacterCustomization), "TryGetCosmeticsFromSteam")]
+    internal static class StoreAfterLoading
+    {
+        private static void Postfix(CharacterCustomization __instance)
+        {
+            if (!__instance.ignorePlayerCosmetics) Plugin.Guard("store worn items", VanillaLook.StoreAll);
         }
     }
 

@@ -48,6 +48,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
+| `VanillaLook.cs` | The one item of each type that the game itself stores and sends, for players without the mod |
 | `Look.cs` | One player's items, and which types they have edited |
 | `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | One item, head maths, network format |
 
@@ -105,7 +106,11 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   active state does not: the final cutscene switches the object off and shows a screaming mouth (`Face/animated`).
 - Talking is `_UseTalkSprites` and `_TalkSprite` on the mouth's material, set by `AnimatedMouth` in `Update` on characters,
   ghosts and cutscene doubles alike. It replaces the worn mouth's texture, whichever that is.
-- Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.
+- Vanilla stores one index per type. `VanillaLook` keeps it on our top item of that type, which is what unmodded players see.
+- The game clamps those indices from above only. A hat of -1 draws no hat, also in unmodded games, and is what we send when the hat
+  is off. For any other type -1 throws in everyone's game. Without eyes or mouths the last worn one stays stored.
+- The indices are also saved as Steam stats, where -1 means "never chosen" and gives a random item. Never save -1 there. The game loads
+  them on every join (`TryGetCosmeticsFromSteam`), so `VanillaLook.StoreAll` runs right after that.
 
 ## Dragging and rotating
 

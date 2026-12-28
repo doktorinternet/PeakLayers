@@ -381,7 +381,7 @@ if (args.Length == 3)
     Type gameTypes = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "Assembly-CSharp.dll"))).GetType("Customization").GetNestedType("Type");
     foreach (LayerType t in Enum.GetValues<LayerType>())
         Check(gameTypes.GetField(t.ToString())?.GetRawConstantValue() is int value && value == (int)t, $"LayerType.{t} matches the game");
-    Check(patches == 8, "expected 8 patches, saw " + patches);
+    Check(patches == 9, "expected 9 patches, saw " + patches);
     Type button = mod.GetType("PeakLayers.PassportEditor").GetField("ButtonOption", all).FieldType.GetGenericArguments()[0];
     Check(button.GetField("currentOption", all) != null, "PassportButton.currentOption exists");
     Assembly unity = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "UnityEngine.CoreModule.dll")));
