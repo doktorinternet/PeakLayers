@@ -117,6 +117,8 @@ Alone:
 9. Change skin colour. Every eye follows.
 10. Pass out and die with moved eyes. All of them show it, and reviving restores your own.
 11. Overlap eyes with accessories, including the ones worn under the eyes. The order looks right.
+    Moved eyes and mouths have no diamond-shaped holes, least of all in the middle of the face, and no oval patches beside
+    them. The blush stays on the cheeks, also without any eyes, and follows the skin colour.
 12. Add, move, rotate and stack mouths. The one you already wore looks unchanged after opening the mouth tab.
 13. Talk with several mouths, alive and as a ghost (which only others can see). All of them move.
 14. Take off every mouth. Eyes and accessories still show, and still hide as a skeleton and in first person.
