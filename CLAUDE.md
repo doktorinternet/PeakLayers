@@ -63,7 +63,8 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   the head's centre, so placement is only a rotation. Scaling a card down sinks its edges into the head; resizing
   would need a generated mesh.
 - Game meshes are not CPU-readable. No mesh colliders or raycasts; use the sphere maths.
-- Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009.
+- Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009. Our mouths go below 3008 and our eyes
+  start at 3008, so the two never tie.
 - Eyes are two cards with mirrored meshes, turned 20 degrees left and right. The third eye is an accessory option that
   uses an eye card instead of the accessory card. `EyeRenderers` also contains it on characters, but not on ghosts.
 - Passed out, dead and zombie eyes are textures that no selectable item uses. Our eyes copy the vanilla eye's texture
@@ -71,7 +72,11 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - `Accessory_None` is index 0. `CustomizationOption.isBlank` exists but is not set on it; use `Catalog.IsNone`.
 - Eyes, mouths and hats have no "none" entry. Their index 0 is an ordinary item (`Eye_Basic`, `Mouth_Smile`, `Hat_0_Cap`).
 - `CharacterCustomization.OnPlayerDataChange` also draws the ending cutscene doubles by temporarily swapping `refs`.
-- The mouth renderer is hidden and faded together with the face, so layers mirror it instead of patching each state.
+- The mouth renderer is hidden and faded together with the face, so layers mirror it instead of patching each state. Hide
+  it only with `forceRenderingOff`, which the game never uses. Its `enabled` speaks for the whole face, but its object's
+  active state does not: the final cutscene switches the object off and shows a screaming mouth (`Face/animated`).
+- Talking is `_UseTalkSprites` and `_TalkSprite` on the mouth's material, set by `AnimatedMouth` in `Update` on characters,
+  ghosts and cutscene doubles alike. It replaces the worn mouth's texture, whichever that is.
 - Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.
 
 ## Eyes
@@ -88,9 +93,9 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   an extra renderer on every copy of the player's head, for everyone in the room.
 - Apply it when adding and when drawing, never when reading. A version with a smaller budget must draw what it can of a
   longer list instead of rejecting it.
-- `LayerType` already lists eyes, mouths and hats, but only accessories and eyes are drawn (`Catalog.IsSupported`). Unsupported
+- `LayerType` already lists eyes, mouths and hats, but hats are not drawn yet (`Catalog.IsSupported`). Unsupported
   types are ignored when drawing and kept in the save file.
 - Each item in the network format has a size prefix. Add new fields at the end of an item, with a default for older
   senders; that needs no version bump. Decode them only if bytes remain.
-- Under-eye items take queues just below 3008. Past 8 of them that dips under 3000, still within Unity's transparent
+- Mouths and under-eye items take queues just below 3008. Past 8 of them that dips under 3000, still within Unity's transparent
   range (above 2500); cards sit against the opaque head, so this should not be visible.

@@ -1,7 +1,7 @@
 # PeakLayers
 
-A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories and eyes at once and dragging
-them anywhere around your scout's head, inspired by the character creator in ROUNDS.
+A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories, eyes and mouths at once and
+dragging them anywhere around your scout's head, inspired by the character creator in ROUNDS.
 
 **Status: early prototype (0.2.0)**, built against PEAK 3.2.0.
 
@@ -9,9 +9,10 @@ them anywhere around your scout's head, inspired by the character creator in ROU
 |---|---|
 | Stacking, dragging, rotating and saving accessories | Works with mouse and keyboard |
 | The same for eyes, in mirrored pairs | Works with mouse and keyboard |
+| The same for mouths, which all move when you talk | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
 | Controller | Not tested; dragging and rotating need a mouse |
-| Mouths, hats, body placement, resizing | Not implemented |
+| Hats, body placement, resizing | Not implemented |
 
 ## Install
 
@@ -23,7 +24,7 @@ MultiCosmetic is installed.
 
 ## Use
 
-Open the passport and go to the accessory or eyes tab.
+Open the passport and go to the accessory, eyes or mouth tab.
 
 | Action | Result |
 |---|---|
@@ -38,14 +39,14 @@ The list window selects, reorders, resets and removes items of the open tab. The
 wear up to 32 items in total.
 
 Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
-eyes, except the few that the game itself puts under them.
+eyes and eyes over mouths, except the few accessories that the game itself puts under them.
 
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
 ## Multiplayer
 
-Everyone who should see your layers needs the mod. Players without it see your top accessory and top pair of eyes in their
-normal positions, and look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
+Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes and top mouth in
+their normal positions, and look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
 
 Everyone needs 0.2.0 or later. Players on 0.1.0 and 0.2.0 see each other's normal look.
@@ -86,15 +87,20 @@ Alone:
 9. Change skin colour. Every eye follows.
 10. Pass out and die with moved eyes. All of them show it, and reviving restores your own.
 11. Overlap eyes with accessories, including the ones worn under the eyes. The order looks right.
-12. Your ghost and the ending cutscene show your eyes.
+12. Add, move, rotate and stack mouths. The one you already wore looks unchanged after opening the mouth tab.
+13. Talk with several mouths, alive and as a ghost (which only others can see). All of them move.
+14. Take off every mouth. Eyes and accessories still show, and still hide as a skeleton and in first person.
+15. Overlap mouths with eyes and accessories. Eyes are always over mouths, also while the head turns.
+16. Your ghost and the ending cutscenes show your eyes and mouths. In the final one, scouts scream with the game's own
+    mouth, while their eyes and accessories stay.
 
 With a second player:
 
-13. Changes show up for the other player when you release the mouse.
-14. Join in both orders. Nobody loses their accessories.
-15. A player without the mod looks normal to you and sees only your top item.
-16. Use a cosmetic pack only one of you has. Only that item is skipped.
-17. Both wear 32 items. The frame rate stays acceptable.
+17. Changes show up for the other player when you release the mouse.
+18. Join in both orders. Nobody loses their accessories.
+19. A player without the mod looks normal to you and sees only your top item.
+20. Use a cosmetic pack only one of you has. Only that item is skipped.
+21. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

@@ -43,6 +43,8 @@ namespace PeakLayers
         private static readonly int SkinColor = Shader.PropertyToID("_SkinColor");
         private static readonly int Spin = Shader.PropertyToID("_Spin");
         private static readonly int EyePosition = Shader.PropertyToID("_EyePosition");
+        private static readonly int UseTalkSprites = Shader.PropertyToID("_UseTalkSprites");
+        private static readonly int TalkSprite = Shader.PropertyToID("_TalkSprite");
 
         private static readonly List<LayerRig> All = new List<LayerRig>();
 
@@ -116,6 +118,8 @@ namespace PeakLayers
             _accessory.forceRenderingOff = replaceAccessory;
             if (_thirdEye != null) _thirdEye.forceRenderingOff = replaceAccessory;
             if (_eye != null) _eye.forceRenderingOff = _mirroredEye.forceRenderingOff = look != null && look.Edits(LayerType.Eyes);
+            // Only stops it from being drawn: the game keeps animating it, and MirrorFaceState keeps reading it.
+            _mouth.forceRenderingOff = look != null && look.Edits(LayerType.Mouth);
 
             var wanted = new List<Wanted>();
             int items = 0;
@@ -135,6 +139,10 @@ namespace PeakLayers
                     if (_eye == null) continue;
                     wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _eye });
                     wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _mirroredEye, Mirrored = true });
+                }
+                else if (layers[i].Type == LayerType.Mouth)
+                {
+                    wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _mouth });
                 }
                 else
                 {
@@ -185,22 +193,27 @@ namespace PeakLayers
 
         /// <summary>
         /// Later layers draw on top of earlier ones of the same type. Between types it is as in vanilla: "under eye"
-        /// accessories, then eyes, then other accessories.
+        /// accessories, then mouths and eyes, then other accessories. The game leaves the order of mouths and eyes open.
+        /// We always put mouths below, growing downwards, so they also stay under eyes and accessories that are vanilla.
         /// </summary>
         private void AssignDrawOrder()
         {
-            int under = _cards.Count(c => !IsPairCard(c) && c.Option.drawUnderEye);
+            int mouths = _cards.Count(IsMouthCard);
+            int under = mouths + _cards.Count(c => !IsPairCard(c) && !IsMouthCard(c) && c.Option.drawUnderEye);
             int eye = EyeQueue;
             // Leave the eyes' own queue free even if we draw none, since the vanilla ones may be showing.
             int over = EyeQueue + System.Math.Max(1, _cards.Count(IsPairCard));
             foreach (Card card in _cards)
             {
                 if (IsPairCard(card)) card.Material.renderQueue = eye++;
+                else if (IsMouthCard(card)) card.Material.renderQueue = EyeQueue - mouths--;
                 else card.Material.renderQueue = card.Option.drawUnderEye ? EyeQueue - under-- : over++;
             }
         }
 
         private bool IsPairCard(Card card) { return card.Base == _eye || card.Base == _mirroredEye; }
+
+        private bool IsMouthCard(Card card) { return card.Base == _mouth; }
 
         private void LateUpdate()
         {
@@ -214,13 +227,17 @@ namespace PeakLayers
         }
 
         /// <summary>
-        /// Follows the mouth, which the game always shows, hides and fades together with the face. That covers
-        /// skeletons, mushrooms, ghosts and first person without patching each of them.
+        /// Follows the vanilla mouth, which the game always shows, hides and fades together with the face. That covers
+        /// skeletons, mushrooms, ghosts and first person without patching each of them. It works while we hide that
+        /// mouth, because the game never touches forceRenderingOff.
         /// </summary>
         private void MirrorFaceState()
         {
             if (_cards.Count == 0 || _mouth == null) return;
-            bool visible = _mouth.enabled && _mouth.gameObject.activeInHierarchy;
+            bool visible = _mouth.enabled;
+            // The final cutscene switches the mouth's object off to show a screaming one instead. That is not the face
+            // being hidden, so only our mouths make way for it.
+            bool mouthReplaced = !_mouth.gameObject.activeSelf;
             Material face = _mouth.sharedMaterial;
             for (int i = 0; i < FaceState.Length; i++)
             {
@@ -229,8 +246,9 @@ namespace PeakLayers
             foreach (Card card in _cards)
             {
                 if (card.Renderer == null) continue;
-                card.Renderer.enabled = visible;
-                if (!visible) continue;
+                bool shown = visible && !(mouthReplaced && IsMouthCard(card));
+                card.Renderer.enabled = shown;
+                if (!shown) continue;
 
                 // The game may have swapped in its own instance, so always write to the current one.
                 Material material = card.Renderer.sharedMaterial;
@@ -238,8 +256,16 @@ namespace PeakLayers
                 {
                     if (_faceState[i].HasValue && material.HasProperty(FaceState[i])) material.SetFloat(FaceState[i], _faceState[i].Value);
                 }
-                if (card.Base != _accessory) MirrorEye(card, material);
+                if (IsMouthCard(card)) MirrorTalking(face, material);
+                else if (card.Base != _accessory) MirrorEye(card, material);
             }
+        }
+
+        /// <summary>The game animates talking on the vanilla mouth: it switches to a sprite that depends on the volume.</summary>
+        private static void MirrorTalking(Material mouth, Material material)
+        {
+            CopyFloat(mouth, material, UseTalkSprites);
+            if (mouth.HasProperty(TalkSprite)) material.SetTexture(TalkSprite, mouth.GetTexture(TalkSprite));
         }
 
         /// <summary>
