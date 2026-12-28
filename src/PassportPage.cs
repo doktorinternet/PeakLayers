@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace PeakLayers
 {
     /// <summary>
-    /// The list of worn items on a page of its own left of the passport, and help on another one to the right.
+    /// The list of worn items on a page of its own left of the passport, and help on the empty upper page of the passport.
     /// Everything is cloned from the passport, so it brings the game's font, hover animation and sounds along. Throws if
     /// the passport is not built as expected.
     /// </summary>
@@ -32,7 +32,6 @@ namespace PeakLayers
         {
             public int Item;
             public Button Button;
-            public RectTransform Box;
             public RawImage Icon;
             public RawImage Unknown;
             public Image Border;
@@ -40,36 +39,85 @@ namespace PeakLayers
             public TextMeshProUGUI Name;
         }
 
-        /// <summary>Lets a row be dragged to another place in its group. A click still selects it.</summary>
-        private sealed class RowDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+        /// <summary>
+        /// Moves a row up a little when hovered, and lets it be dragged to another place in its group. Replaces the
+        /// button's own animation, which also tilts and bounces on every click; too much for something this wide.
+        /// </summary>
+        private sealed class RowInput : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler,
+            IBeginDragHandler, IDragHandler, IEndDragHandler
         {
+            private const float Lift = 2.5f;
+            private const float Speed = 30f;
+
             private PassportPage _page;
             private Row _row;
-            private bool _active;
+            private RectTransform _box;
+            private Shadow _shadow;
+            private SFX_PlayOneShot _hoverSound;
+            private bool _hovered;
+            private bool _focused; // By keyboard or controller. A click also selects, but should not raise.
+            private bool _dragging;
 
-            public void Init(PassportPage page, Row row)
+            public void Init(PassportPage page, Row row, RectTransform box)
             {
                 _page = page;
                 _row = row;
+                _box = box;
+                _shadow = box.GetComponent<Shadow>();
+                _hoverSound = Sound(transform, "SFX Hover (1)");
+            }
+
+            public void OnPointerEnter(PointerEventData data)
+            {
+                _hovered = true;
+                PlayHover();
+            }
+
+            public void OnPointerExit(PointerEventData data) { _hovered = false; }
+
+            public void OnSelect(BaseEventData data)
+            {
+                _focused = !(data is PointerEventData);
+                if (_focused) PlayHover();
+            }
+
+            public void OnDeselect(BaseEventData data) { _focused = false; }
+
+            private void PlayHover()
+            {
+                if (_hoverSound != null) _hoverSound.Play();
+            }
+
+            private void OnDisable() { _hovered = _focused = false; }
+
+            private void Update()
+            {
+                float target = _hovered || _focused ? Lift : 0f;
+                float y = Mathf.MoveTowards(_box.anchoredPosition.y, target, Speed * Time.unscaledDeltaTime);
+                if (y == _box.anchoredPosition.y) return;
+                _box.anchoredPosition = new Vector2(_box.anchoredPosition.x, y);
+                if (_shadow == null) return;
+                _shadow.enabled = y > 0f;
+                _shadow.effectDistance = new Vector2(0f, -y / _box.localScale.y);
             }
 
             public void OnBeginDrag(PointerEventData data)
             {
                 if (data.button != PointerEventData.InputButton.Left) return;
-                _active = true;
+                _dragging = true;
                 data.eligibleForClick = false;
                 Plugin.Guard("drag a list item", () => _page.BeginRowDrag(_row));
             }
 
             public void OnDrag(PointerEventData data)
             {
-                if (_active) Plugin.Guard("drag a list item", () => _page.DragRow(data));
+                if (_dragging) Plugin.Guard("drag a list item", () => _page.DragRow(data));
             }
 
             public void OnEndDrag(PointerEventData data)
             {
-                if (!_active) return;
-                _active = false;
+                if (!_dragging) return;
+                _dragging = false;
                 Plugin.Guard("drag a list item", _page._actions.FinishReorder);
             }
         }
@@ -82,9 +130,8 @@ namespace PeakLayers
 
         // In canvas units: the passport's canvas is always 720 high.
         private const float Width = 240f;
-        private const float HelpWidth = 220f;
         private const float Edge = 15f; // The blue cover showing around the paper.
-        private const float Gap = 7f; // Around each page.
+        private const float Gap = 7f; // Around the page.
         private const float DotsMargin = 10f; // The dotted area within the paper, as on the passport.
         private const float Padding = 20f; // So the contents keep a margin within the dotted area.
         private const float RowHeight = 27f;
@@ -95,7 +142,6 @@ namespace PeakLayers
         private const float ActionHeight = 26f;
         private const float ArrowsHeight = 30f;
         private const float MinScale = 0.5f;
-        private const float MinHelpScale = 0.65f; // Without room for this, there is only the list.
 
         // The passport button's hover animation keeps setting its box to about this size.
         private const float AnimatedBox = 60f;
@@ -113,8 +159,9 @@ namespace PeakLayers
         private readonly RectTransform _root;
         private readonly float _rowsHeight;
         private readonly TextMeshProUGUI _count;
-        private readonly RectTransform _helpRoot;
-        private readonly TextMeshProUGUI _help;
+        private readonly TextMeshProUGUI _helpLeft;
+        private readonly TextMeshProUGUI _helpRight;
+        private readonly string _accent;
         private readonly TextButton _up;
         private readonly TextButton _down;
         private readonly TextButton _reset;
@@ -142,6 +189,10 @@ namespace PeakLayers
                 RectTransform topStrip = Child(_passport, "BG (1)");
                 Color paperColor = Need(Child(paper, "BG").GetComponent<Image>(), "paper").color;
                 _textColor = Need(manager.nameText, "text").color;
+                // The blue of the labels next to it, such as "Name".
+                Transform title = manager.nameText.transform.parent.Find("Title");
+                _accent = ColorUtility.ToHtmlStringRGB(title != null && title.TryGetComponent(out TextMeshProUGUI blue)
+                    ? blue.color : new Color(0.33f, 0.59f, 0.87f));
                 _passportX = _passport.anchoredPosition.x;
                 _passportHalfWidth = cover.rect.width / 2f;
 
@@ -205,15 +256,20 @@ namespace PeakLayers
                     return arrow;
                 }
 
-                // Its height follows from the text, down from the same top edge as the passport's.
-                _helpRoot = CreateSheet("PeakLayers help", new Vector2(0f, 1f), new Vector2(HelpWidth, height), middle + height / 2f);
-                float helpInner = HelpWidth - 2f * Padding;
-                Text(_helpRoot, "Controls", 17f, Padding, Padding, helpInner, TitleHeight, TextAlignmentOptions.Left);
-                _help = Text(_helpRoot, "", 13.5f, Padding, Padding + TitleHeight + 4f, helpInner, 0f, TextAlignmentOptions.TopLeft);
-                _help.textWrappingMode = TextWrappingModes.Normal;
-                _help.overflowMode = TextOverflowModes.Overflow;
-                _help.richText = true;
-                _help.paragraphSpacing = 35f;
+                // Only the lowest part of the passport's upper page is on screen, at any resolution.
+                const float margin = 22f, helpHeight = 62f;
+                float helpTop = topStrip.rect.height - 14f - helpHeight;
+                float half = topStrip.rect.width / 2f - margin;
+                _helpLeft = CreateHelp(margin);
+                _helpRight = CreateHelp(margin + half);
+
+                TextMeshProUGUI CreateHelp(float x)
+                {
+                    TextMeshProUGUI help = Text(topStrip, "", 14f, x, helpTop, half, helpHeight, TextAlignmentOptions.TopLeft);
+                    help.richText = true;
+                    _created.Add(help.gameObject);
+                    return help;
+                }
 
                 // A blank page in the style of the passport.
                 RectTransform CreateSheet(string name, Vector2 pivot, Vector2 size, float y)
@@ -229,13 +285,27 @@ namespace PeakLayers
                     Stretch(Object.Instantiate(cover, rect), Edge);
                     RectTransform sheet = Object.Instantiate(topStrip, rect);
                     Stretch(sheet, 0f);
-                    sheet.GetComponent<Image>().color = paperColor;
-                    FreeModifier corners = sheet.GetComponent<FreeModifier>();
-                    if (corners != null) corners.Radius = Vector4.one * 12f;
                     foreach (RectTransform child in sheet.Cast<RectTransform>().ToArray())
                     {
-                        if (child.name.StartsWith("Dots")) Stretch(child, -DotsMargin);
-                        else Object.DestroyImmediate(child.gameObject);
+                        if (!child.name.StartsWith("Dots")) Object.DestroyImmediate(child.gameObject);
+                    }
+                    // The dots are tiled, so their own corners cannot be rounded. Clip them, as the passport does.
+                    RectTransform clip = Object.Instantiate(sheet, sheet);
+                    foreach (RectTransform child in sheet.Cast<RectTransform>().ToArray())
+                    {
+                        if (child != clip) Object.DestroyImmediate(child.gameObject);
+                    }
+                    Stretch(clip, -DotsMargin);
+                    foreach (RectTransform dots in clip) Stretch(dots, 0f);
+                    clip.gameObject.AddComponent<Mask>();
+                    Style(sheet, 14f);
+                    Style(clip, 10f);
+
+                    void Style(RectTransform part, float radius)
+                    {
+                        part.GetComponent<Image>().color = paperColor;
+                        FreeModifier corners = part.GetComponent<FreeModifier>();
+                        if (corners != null) corners.Radius = Vector4.one * radius;
                     }
                     return rect;
                 }
@@ -258,27 +328,21 @@ namespace PeakLayers
         }
 
         /// <summary>
-        /// Makes room for the pages. Where there is too little beside the passport, it moves aside and the pages shrink. On
-        /// screens as narrow as 4:3 there is no help page.
+        /// Makes room for the page. On screens narrower than 16:9 the passport moves aside, and on very narrow ones the
+        /// page shrinks as well.
         /// </summary>
         public void Fit()
         {
             float width = _canvas.rect.width;
             if (width == _fittedWidth) return;
             _fittedWidth = width;
-            const float around = 2f * Edge + 2f * Gap;
-            const float list = Width + around;
-            const float both = list + HelpWidth + around;
+            const float needed = Width + 2f * Edge + 2f * Gap;
             float free = width - 2f * _passportHalfWidth; // Left and right together.
-            bool help = free / both >= MinHelpScale;
-            float scale = Mathf.Clamp(free / (help ? both : list), MinScale, 1f);
-            float shift = Mathf.Max(0f, list * scale - free / 2f); // The list is the wider page.
+            float scale = Mathf.Clamp(free / needed, MinScale, 1f);
+            float shift = Mathf.Max(0f, needed * scale - free / 2f);
             _passport.anchoredPosition = new Vector2(_passportX + shift, _passport.anchoredPosition.y);
-            float beside = _passportHalfWidth + (Gap + Edge) * scale;
-            _root.localScale = _helpRoot.localScale = new Vector3(scale, scale, 1f);
-            _root.anchoredPosition = new Vector2(-beside, _root.anchoredPosition.y);
-            _helpRoot.anchoredPosition = new Vector2(beside, _helpRoot.anchoredPosition.y);
-            _helpRoot.gameObject.SetActive(help);
+            _root.localScale = new Vector3(scale, scale, 1f);
+            _root.anchoredPosition = new Vector2(-_passportHalfWidth - (Gap + Edge) * scale, _root.anchoredPosition.y);
         }
 
         /// <param name="tab">The open tab's type, or null if it is not one for items.</param>
@@ -360,45 +424,31 @@ namespace PeakLayers
 
         private void ShowHelp(LayerType? tab, bool hatForced)
         {
-            const string turnHead = "<b>Right-drag</b> the portrait to turn the head";
-            const string reorder = "<b>Drag</b> in the list to change which item is on top";
-            var lines = new List<string>();
+            string turnHead = Accent("Right-drag") + " the portrait to turn the head";
             if (tab == null)
             {
-                lines.Add("<b>Click</b> an item in the list or on the portrait to edit it");
-                lines.Add(turnHead);
-                lines.Add(reorder);
+                _helpLeft.text = Accent("Click") + " an item in the list or on the portrait to edit it";
+                _helpRight.text = turnHead;
             }
             else if (tab == LayerType.Hat)
             {
-                if (hatForced) lines.Add("<b>Your outfit comes with its own hat</b>");
-                lines.Add("<b>Click</b> a hat to wear it or take it off");
-                lines.Add("<b>Drag</b> on the portrait to move the hat");
-                lines.Add("<b>Scroll</b> on the portrait to turn the hat");
-                lines.Add(turnHead);
+                _helpLeft.text = Accent("Click") + " a hat to wear it or take it off"
+                    + (hatForced ? "\n" + Accent("Your outfit comes with its own hat") : "");
+                _helpRight.text = Accent("Drag") + " on the portrait to move the hat\n"
+                    + Accent("Scroll") + " on the portrait to turn the hat\n" + turnHead;
             }
             else
             {
-                lines.Add("<b>Click</b> an item to add or remove it");
-                lines.Add("<b>Shift+click</b> an item to add another copy");
-                lines.Add("<b>Drag</b> on the portrait to move an item");
-                lines.Add("<b>Scroll</b> on the portrait to rotate the selected item");
-                lines.Add(turnHead);
-                lines.Add(reorder);
-                if (tab == LayerType.Eyes) lines.Add("Eyes come in pairs that mirror each other");
+                _helpLeft.text = Accent("Click") + " an item to add or remove it\n"
+                    + Accent("Shift+click") + " an item to add another copy\n"
+                    + (tab == LayerType.Eyes ? "Eyes come in pairs that mirror each other" : Accent("Drag") + " in the list to change the order");
+                _helpRight.text = Accent("Drag") + " on the portrait to move an item\n"
+                    + Accent("Scroll") + " on the portrait to rotate it\n" + turnHead;
             }
-            _help.text = string.Join("\n", lines);
-            float width = HelpWidth - 2f * Padding;
-            float height = _help.GetPreferredValues(_help.text, width, 10000f).y;
-            _help.rectTransform.sizeDelta = new Vector2(width, height);
-            _helpRoot.sizeDelta = new Vector2(HelpWidth, height + TitleHeight + 4f + 2f * Padding);
         }
 
-        /// <summary>Rows are too wide for the tilting that the buttons' animation does. Call after animations have run.</summary>
-        public void StopWobble()
-        {
-            foreach (Row row in _rows) row.Box.localRotation = new Quaternion(0f, 0f, 0f, 1f);
-        }
+        /// <summary>Makes words stand out by colour. Never use bold: the game's font is almost unreadable then.</summary>
+        private string Accent(string text) { return $"<color=#{_accent}>{text}</color>"; }
 
         private void BeginRowDrag(Row row)
         {
@@ -425,8 +475,6 @@ namespace PeakLayers
             if (nearest == null || nearest.Item == _selected) return;
             _actions.Reorder(_selected, nearest.Item);
             _selected = nearest.Item;
-            // Raises the row it is now in, instead of the one where the drag began.
-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(nearest.Button.gameObject);
         }
 
         private static string Title(LayerType type)
@@ -462,8 +510,13 @@ namespace PeakLayers
                 rect.anchoredPosition = new Vector2(8f, 0f);
             }
             row.Button = button.button;
-            row.Box = Child(button.transform, "Box");
-            button.gameObject.AddComponent<RowDrag>().Init(this, row);
+            // Instead of the button's own animation.
+            row.Button.transition = Selectable.Transition.None;
+            Animator animator = button.GetComponent<Animator>();
+            if (animator != null) animator.enabled = false;
+            button.gameObject.AddComponent<RowInput>().Init(this, row, Child(button.transform, "Box"));
+            SFX_PlayOneShot clickSound = Sound(button.transform, "SFX Click");
+            if (clickSound != null) row.Button.onClick.AddListener(clickSound.Play);
             row.Icon = button.icon;
             row.Unknown = button.lockedIcon;
             row.Border = button.border;
@@ -566,6 +619,13 @@ namespace PeakLayers
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = Vector2.one * (2f * beyond);
+        }
+
+        /// <summary>One of a button's sounds, or null. Its animations play them by switching these objects on.</summary>
+        private static SFX_PlayOneShot Sound(Transform button, string name)
+        {
+            Transform found = button.Find(name);
+            return found != null ? found.GetComponent<SFX_PlayOneShot>() : null;
         }
 
         private static RectTransform Child(Transform parent, string name)

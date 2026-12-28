@@ -323,6 +323,8 @@ if (args.Length == 3)
     Check(patches == 8, "expected 8 patches, saw " + patches);
     Type button = mod.GetType("PeakLayers.PassportEditor").GetField("ButtonOption", all).FieldType.GetGenericArguments()[0];
     Check(button.GetField("currentOption", all) != null, "PassportButton.currentOption exists");
+    Assembly unity = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "UnityEngine.CoreModule.dll")));
+    Check(new[] { "UnityEngine.Renderer", "UnityEngine.MeshRenderer" }.Any(t => unity.GetType(t).GetProperty("allowGPUDrivenRendering", all) is { CanRead: true, CanWrite: true }), "renderers can be kept out of the GPU resident drawer");
 }
 else Console.WriteLine("SKIPPED patch checks (no paths given)");
 Console.WriteLine($"{checks - failures}/{checks} checks passed");

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -23,6 +25,9 @@ namespace PeakLayers
         private const int PickRadius = 3;
         private const int Threshold = 12;
         private const float IdleInterval = 1f / 15f; // The scout sways a little even when nobody touches it.
+
+        // Not public. Unity's own component for this, DisallowGPUDrivenRendering, is not either.
+        private static readonly PropertyInfo GpuDriven = AccessTools.Property(typeof(MeshRenderer), "allowGPUDrivenRendering");
 
         private readonly Camera _camera;
         private readonly RawImage _overlay;
@@ -68,6 +73,22 @@ namespace PeakLayers
             if (_overlay != null) Object.Destroy(_overlay.gameObject);
         }
 
+        /// <summary>
+        /// The game uses Unity's GPU resident drawer, which only notices once per frame that a renderer was hidden, shown
+        /// or moved. Comparing renders within a frame needs that to work at once, so keep our cards and the hat out of it.
+        /// </summary>
+        private static void DrawAtOnce(LayerRig rig)
+        {
+            foreach (LayerRig.Card card in rig.Cards) DrawAtOnce(card.Renderer);
+            DrawAtOnce(rig.OwnHat);
+        }
+
+        private static void DrawAtOnce(Renderer renderer)
+        {
+            if (GpuDriven == null) return;
+            if (renderer is MeshRenderer && (bool)GpuDriven.GetValue(renderer)) GpuDriven.SetValue(renderer, false);
+        }
+
         // ---- Outline ----
 
         /// <summary>
@@ -76,6 +97,7 @@ namespace PeakLayers
         /// </summary>
         public void ShowOutline(LayerRig rig, int item, bool moving)
         {
+            if (rig != null) DrawAtOnce(rig);
             if (item < 0 || rig == null)
             {
                 _overlay.enabled = false;

@@ -43,7 +43,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, selecting, what the list's buttons do |
 | `PortraitScan.cs`, `Outline.cs` | Picking items on the portrait and outlining the selected one, by comparing renders |
-| `PassportPage.cs` | The list and help pages, cloned from the passport's own UI |
+| `PassportPage.cs` | The list page and help text, cloned from the passport's own UI |
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
@@ -84,6 +84,8 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   the head's centre, so placement is only a rotation. Scaling a card down sinks its edges into the head; resizing
   would need a generated mesh.
 - Game meshes are not CPU-readable. No mesh colliders or raycasts; use the sphere maths.
+- URP's GPU resident drawer is on. It notices changes to a `MeshRenderer` (hidden, moved, new material) once per frame, after
+  everything has rendered. To change one between two renders in a frame, first set its `allowGPUDrivenRendering` to false.
 - Render queues: under-eye accessories 3007, eyes and mouth 3008, accessories 3009. Our mouths go below 3008 and our eyes
   start at 3008, so the two never tie.
 - Eyes are two cards with mirrored meshes, turned 20 degrees left and right. The third eye is an accessory option that
@@ -125,11 +127,14 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 
 - The canvas is always 720 units high and as wide as the screen's shape allows. `Canvas/Panel` holds the whole passport; its open
   and close animation moves only `m_AnchoredPosition.y`, so children slide along and x is ours to change.
-- The passport page is full. Free is the space beside it, 285 units each side at 16:9. The cover above it (`BG (1)`) is cut off by
-  the top of the screen, so nothing goes there.
+- The passport page is full. Free are the space beside it (285 units each side at 16:9, for our list) and the lowest 95 units of
+  the upper page (`BG (1)`, for the help). In vanilla too, the rest of that page is always beyond the top of the screen.
+- Never use bold with the game's default font: it becomes almost unreadable. This goes for any mod for this game. Let words
+  stand out by another colour instead, such as the blue of the passport's labels.
 - Paper has a dotted area 10 units inside its edge, and contents keep another 10 or more from that.
 - Item buttons are animated by an `Animator` that keeps setting the size, position and colour of `Box` (about 60 by 60), but not its
-  scale or anchors. Shape clones with those. It also tilts `Box`, which looks bad on wide rows, so `StopWobble` undoes that. The hover and click sounds are child objects that the animations switch on.
+  scale or anchors. Shape clones with those. It also bounces on every click, which looks bad on wide
+  rows, so those have it switched off and use `RowInput`. The hover and click sounds are child objects that the animations switch on.
 - Clone in `Awake`, before any animation has run, and remove `PassportButton` and the old `onClick` from clones.
 - The list shows all types on every tab, so opening the passport imports every type, and selecting an item opens its tab.
 - `Layer.Added` only numbers copies in the list. It is saved but never sent, and never identifies an item. Add items with

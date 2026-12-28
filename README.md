@@ -43,7 +43,7 @@ up or down among items of its type, reset its position, or remove it. You can al
 top of each group is drawn on top.
 
 The selected item is outlined on the portrait, except the hat. Copies of an item are numbered in the order you added them.
-The controls are explained on a page to the right, unless the screen is as narrow as 4:3.
+The controls are explained at the top of the passport.
 
 Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
 eyes and eyes over mouths, except the few accessories that the game itself puts under them.
@@ -112,18 +112,18 @@ Alone:
 20. In first person a moved hat is not in view, and its shadow on the ground is moved too. Without a hat there is no hat shadow.
 21. Your moved hat shows in the ending cutscenes and when you look like a chicken.
 
-22. The list and help pages slide in and out with the passport and match its margins, font, colours and sounds. The help changes
-    with the tab and fits its page. List items rise when hovered, without tilting or touching the headings.
+22. The list page slides in and out with the passport and matches its margins, font, colours and sounds. The help on the
+    passport's upper page changes with the tab. List items rise when hovered, and do not move when clicked.
 23. Click items of every type in the list and on the portrait, also where they overlap and from the skin and outfit tabs. The
     right one is selected and its tab opens. Clicking an eye under a hat's brim picks the hat.
 24. Move items up and down, reset and remove them from the list. Buttons that do nothing are greyed out.
 25. Wear 32 items. The list has pages, its arrows work, and it says it is full.
-26. Try 16:9, 16:10, 4:3 and ultrawide. The pages cover nothing of the passport, and dragging still follows the cursor.
+26. Try 16:9, 16:10, 4:3 and ultrawide. The page covers nothing of the passport, and dragging still follows the cursor.
 27. Drag list items up and down, also out of their group and out of the list. The order on the head follows, and is kept after
     a restart. A plain click still only selects.
 28. Wear three copies of an item. Reorder them: the numbers follow the items, also after a restart. Remove one: the rest close up.
-29. Select items that overlap, sit behind the hat or are on the back of the head. The outline fits the right item, follows it
-    without trailing while dragging, and the frame rate stays acceptable.
+29. Select items that overlap, sit behind the hat or are on the back of the head. The outline stays for as long as the item is
+    selected, fits the right item and does not trail behind while dragging. The frame rate stays acceptable.
 
 With a second player:
 

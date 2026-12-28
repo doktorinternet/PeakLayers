@@ -145,7 +145,6 @@ namespace PeakLayers
                 _scan?.ShowOutline(null, -1, false);
                 return;
             }
-            _page?.StopWobble();
             if (_scan == null || _outlineFailed) return;
             try
             {
