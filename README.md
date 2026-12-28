@@ -12,7 +12,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | The same for mouths, which all move when you talk | Works with mouse and keyboard |
 | Moving and turning your hat, one at a time | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
-| Item list in the passport's own style | Works; reordering by dragging, copy numbers and the outline are not yet tried in the game |
+| Item list in the passport's own style | Works with mouse and keyboard |
 | Controller | Not tested; dragging and rotating need a mouse |
 | Body placement, resizing | Not implemented |
 
