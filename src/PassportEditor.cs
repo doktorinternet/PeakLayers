@@ -28,9 +28,14 @@ namespace PeakLayers
         private Customization.Type _tab;
         private int _selected = -1;
         private bool _dragging;
-        private Vector3 _grab;
+        // Items are always held by their own middle, wherever the mouse is. It only says how far to move.
+        private Vector2 _hold; // From the mouse to the held point, on the portrait.
+        private Vector3 _grab; // The held point: in the item's own space, or for hats in Face space when grabbed.
         private bool _grabMirrored; // Holding the mirrored half of a pair.
-        private Quaternion _grabStart; // For hats: how it was when grabbed. _grab is then where, in Face space.
+        private Quaternion _grabStart; // For hats: how it was when grabbed.
+        private bool _behind; // The held point is on the far side of the head, so it moves like on a globe.
+        private Vector2 _lastMouse; // Only for that.
+        private readonly Dictionary<CustomizationOption, Vector3> _centers = new Dictionary<CustomizationOption, Vector3>();
         private float _commitAt = -1f;
 
         private static List<Layer> Layers => LocalLayers.Look?.Items;
@@ -223,7 +228,8 @@ namespace PeakLayers
             LayerRig rig = PreviewRig();
             if (rig == null) return;
 
-            if (overPortrait && mouse.rightButton.isPressed)
+            bool turningHead = overPortrait && mouse.rightButton.isPressed;
+            if (turningHead)
             {
                 _manager.dummy.transform.Rotate(0f, -mouse.delta.ReadValue().x * 0.5f, 0f, Space.Self);
             }
@@ -239,7 +245,7 @@ namespace PeakLayers
             if (_dragging)
             {
                 if (!HasSelection() || !mouse.leftButton.isPressed) CommitNow();
-                else Drag(rig, uv);
+                else Drag(rig, uv, turningHead);
             }
 
             float scroll = mouse.scroll.ReadValue().y;
@@ -252,24 +258,58 @@ namespace PeakLayers
             if (layer.Type == LayerType.Hat)
             {
                 if (rig.HatForcedByOutfit) return; // Do not move a hat that cannot be seen.
-                _grab = HeadDirection(rig, uv, Placement.HatRadius);
-                _grabStart = Placement.Rotation(layer);
+                Vector3 point = Placement.HatHold(Placement.Rotation(layer) * Vector3.up, TowardsCamera(rig, Vector3.zero));
+                _hold = OnPortrait(rig, point, Placement.HatRadius) - uv;
+                HoldHat(rig, uv, layer);
             }
             else
             {
-                Vector3 point = HeadDirection(rig, uv);
-                _grabMirrored = picked != null ? picked.Value.Mirrored : layer.IsPair() && Placement.IsMirroredSide(layer, point);
-                _grab = Placement.Inverse(Placement.Rotation(layer)) * Unmirrored(point, _grabMirrored);
+                LayerRig.Card card = SelectedCard(rig);
+                if (card == null) return; // The same goes for items that could not be found.
+                _grab = CenterOf(rig, card);
+                _grabMirrored = picked != null ? picked.Value.Mirrored : IsMirroredNearest(rig, layer, _grab, uv);
+                HoldCard(rig, uv, layer);
             }
             _dragging = true;
         }
 
-        private void Drag(LayerRig rig, Vector2 uv)
+        /// <summary>Goes on from how the hat is now.</summary>
+        private void HoldHat(LayerRig rig, Vector2 uv, Layer layer)
+        {
+            _grab = HeadDirection(rig, uv + _hold, Placement.HatRadius);
+            _grabStart = Placement.Rotation(layer);
+        }
+
+        /// <summary>Goes on from where the item is now.</summary>
+        private void HoldCard(LayerRig rig, Vector2 uv, Layer layer)
+        {
+            Vector3 point = PointOnHead(layer, _grab, _grabMirrored);
+            _hold = OnPortrait(rig, point) - uv;
+            _behind = Facing(rig, point) <= 0f;
+            _lastMouse = uv;
+        }
+
+        private void Drag(LayerRig rig, Vector2 uv, bool turningHead)
         {
             Layer layer = Layers[_selected];
-            if (layer.Type == LayerType.Hat) Placement.Tilt(layer, _grabStart, _grab, HeadDirection(rig, uv, Placement.HatRadius));
-            else Placement.MoveTo(layer, _grab, Unmirrored(HeadDirection(rig, uv), _grabMirrored));
+            if (layer.Type == LayerType.Hat) Placement.Tilt(layer, _grabStart, _grab, HeadDirection(rig, uv + _hold, Placement.HatRadius));
+            else if (_behind) DragBehind(rig, uv, turningHead, layer);
+            else Placement.MoveTo(layer, _grab, Unmirrored(HeadDirection(rig, uv + _hold), _grabMirrored));
             LayerRig.RebuildFor(null);
+        }
+
+        private void DragBehind(LayerRig rig, Vector2 uv, bool turningHead, Layer layer)
+        {
+            if (!turningHead) // That movement is for the head only.
+            {
+                Vector2 size = HeadSize(rig);
+                Vector2 moved = uv - _lastMouse;
+                Vector3 target = Placement.TurnGlobe(PointOnHead(layer, _grab, _grabMirrored), moved.x / size.x, moved.y / size.y);
+                Placement.MoveTo(layer, _grab, Unmirrored(target, _grabMirrored));
+            }
+            _lastMouse = uv;
+            // Once well in view, it follows the mouse like any other. Right at the edge that would be too sensitive.
+            if (Facing(rig, PointOnHead(layer, _grab, _grabMirrored)) > 0.3f) HoldCard(rig, uv, layer);
         }
 
         private void Turn(LayerRig rig, Vector2 uv, float degrees)
@@ -279,22 +319,51 @@ namespace PeakLayers
             {
                 if (rig.HatForcedByOutfit) return;
                 Placement.Twist(layer, degrees);
-                // A drag goes on from here.
-                _grab = HeadDirection(rig, uv, Placement.HatRadius);
-                _grabStart = Placement.Rotation(layer);
+                if (_dragging) HoldHat(rig, uv, layer);
             }
             else
             {
-                // Spin about the point under the cursor, so the item turns in place.
-                Vector3 cursor = HeadDirection(rig, uv);
-                bool mirrored = _dragging ? _grabMirrored : layer.IsPair() && Placement.IsMirroredSide(layer, cursor);
-                Vector3 point = Unmirrored(cursor, mirrored);
-                Vector3 grab = _dragging ? _grab : Placement.Inverse(Placement.Rotation(layer)) * point;
-                layer.Roll = Placement.WrapDegrees(layer.Roll + (mirrored ? -degrees : degrees));
-                Placement.MoveTo(layer, grab, point);
+                LayerRig.Card card = SelectedCard(rig);
+                if (card == null) return;
+                // The middle stays where it is, so a drag just goes on.
+                Vector3 center = CenterOf(rig, card);
+                bool mirrored = _dragging ? _grabMirrored : IsMirroredNearest(rig, layer, center, uv);
+                Placement.Spin(layer, center, mirrored ? -degrees : degrees);
             }
             LayerRig.RebuildFor(null);
             _commitAt = Time.unscaledTime + RollCommitDelay;
+        }
+
+        /// <summary>The selected item's card (for a pair, the unmirrored one), or null if it is not drawn.</summary>
+        private LayerRig.Card SelectedCard(LayerRig rig)
+        {
+            return rig.Cards.FirstOrDefault(card => card.LayerIndex == _selected && !card.Mirrored);
+        }
+
+        /// <summary>The middle of what an item shows, as a direction in its own space. Measured once per item.</summary>
+        private Vector3 CenterOf(LayerRig rig, LayerRig.Card card)
+        {
+            if (_centers.TryGetValue(card.Option, out Vector3 center)) return center;
+            // Turned to the camera, so that all of it can be seen.
+            Quaternion vanilla = card.Base.transform.localRotation;
+            center = Placement.CardCenter(vanilla);
+            Quaternion turn = Placement.Between(center, TowardsCamera(rig, Vector3.zero));
+            Vector2? found = _scan.FindCenter(rig, card, turn * vanilla);
+            if (found == null) return center;
+            return _centers[card.Option] = Placement.Inverse(turn) * HeadDirection(rig, found.Value);
+        }
+
+        /// <summary>Whether the mirrored half of a pair looks nearest to the mouse. A half in view goes before one that is not.</summary>
+        private bool IsMirroredNearest(LayerRig rig, Layer layer, Vector3 center, Vector2 uv)
+        {
+            if (!layer.IsPair()) return false;
+            Vector3 own = PointOnHead(layer, center, false), mirrored = PointOnHead(layer, center, true);
+            bool ownShows = Facing(rig, own) > 0f, mirroredShows = Facing(rig, mirrored) > 0f;
+            if (ownShows != mirroredShows) return mirroredShows;
+            Vector2 ownAway = OnPortrait(rig, own) - uv, mirroredAway = OnPortrait(rig, mirrored) - uv;
+            ownAway.x *= _manager.dummyCamera.aspect;
+            mirroredAway.x *= _manager.dummyCamera.aspect;
+            return mirroredAway.sqrMagnitude < ownAway.sqrMagnitude;
         }
 
         private void CommitNow()
@@ -306,6 +375,12 @@ namespace PeakLayers
 
         /// <summary>A pair is stored as its unmirrored half, so work done on the other half is mirrored first.</summary>
         private static Vector3 Unmirrored(Vector3 point, bool mirrored) { return mirrored ? Placement.Mirror(point) : point; }
+
+        /// <summary>Where a point of an item is on the head, as a direction in Face space.</summary>
+        private static Vector3 PointOnHead(Layer layer, Vector3 point, bool mirrored)
+        {
+            return Unmirrored(Placement.Rotation(layer) * point, mirrored); // Mirroring works both ways.
+        }
 
         private bool HasSelection() { return Layers != null && _selected >= 0 && _selected < Layers.Count; }
 
@@ -333,6 +408,37 @@ namespace PeakLayers
             Transform card = rig.AccessoryCard;
             return Placement.HeadDirection(face.InverseTransformPoint(ray.origin), face.InverseTransformVector(ray.direction),
                 card.localPosition, radius * card.localScale.x, out _);
+        }
+
+        /// <summary>The opposite of <see cref="HeadDirection"/>, also for points on the far side.</summary>
+        private Vector2 OnPortrait(LayerRig rig, Vector3 direction, float radius = Placement.CardRadius)
+        {
+            Transform card = rig.AccessoryCard;
+            Vector3 point = card.localPosition + direction * (radius * card.localScale.x);
+            return _manager.dummyCamera.WorldToViewportPoint(rig.transform.TransformPoint(point));
+        }
+
+        /// <summary>Direction in Face space from a point on the head, or from its centre for zero, to the camera.</summary>
+        private Vector3 TowardsCamera(LayerRig rig, Vector3 direction)
+        {
+            Ray ray = _manager.dummyCamera.ViewportPointToRay(OnPortrait(rig, direction));
+            return -rig.transform.InverseTransformVector(ray.direction).normalized;
+        }
+
+        /// <summary>1 for a point of the head that faces the camera, 0 at the visible edge, less on the far side.</summary>
+        private float Facing(LayerRig rig, Vector3 direction) { return Vector3.Dot(direction, TowardsCamera(rig, direction)); }
+
+        /// <summary>The head's radius on the portrait, across and up.</summary>
+        private Vector2 HeadSize(LayerRig rig)
+        {
+            Camera camera = _manager.dummyCamera;
+            Transform card = rig.AccessoryCard;
+            Vector3 center = rig.transform.TransformPoint(card.localPosition);
+            float radius = rig.transform.TransformVector(Vector3.up * (Placement.CardRadius * card.localScale.x)).magnitude;
+            Vector2 middle = camera.WorldToViewportPoint(center);
+            Vector2 side = camera.WorldToViewportPoint(center + camera.transform.right * radius);
+            Vector2 top = camera.WorldToViewportPoint(center + camera.transform.up * radius);
+            return new Vector2(side.x - middle.x, top.y - middle.y);
         }
 
         // ---- The list, and selecting from the portrait ----
