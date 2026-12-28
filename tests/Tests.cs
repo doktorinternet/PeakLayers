@@ -101,6 +101,42 @@ Check(reachable > 10000, "enough reachable drags were tested");
     Check(Dist(Placement.TurnGlobe(Dir(170, 80), 0, 9), Dir(170, 89)) < 1e-3, "it stops before the top");
 }
 
+// A controller's stick: steady steps, whatever the height, and all the way round.
+{
+    foreach (int height in new[] { -70, -40, 0, 40, 70 })
+    {
+        Check(Math.Abs(Dist(Placement.Steer(Dir(30, height), 0.02f, 0), Dir(30, height)) - 0.02f) < 1e-3, "the same step sideways at height " + height);
+        Check(Math.Abs(Dist(Placement.Steer(Dir(30, height), 0, 0.02f), Dir(30, height)) - 0.02f) < 1e-3, "the same step up at height " + height);
+    }
+    Check(Dist(Placement.Steer(Dir(30, 89), 0.02f, 0), Dir(30, 89)) < 0.03f, "no spinning at the top");
+    for (int n = 0; n < 200; n++)
+    {
+        var item = new Layer("a") { Yaw = rng.Next(-180, 181), Pitch = rng.Next(-30, 31), Roll = rng.Next(-180, 181) };
+        Vector3 center = Dir(rng.Next(-20, 21), rng.Next(-20, 21));
+        Vector3 start = Placement.Rotation(item) * center, last = start;
+        float worst = 0, away = 0;
+        for (int i = 0; i < 315; i++)
+        {
+            Placement.MoveTo(item, center, Placement.Steer(last, 0.02f * (float)Math.Sqrt(last.x * last.x + last.z * last.z), 0));
+            Vector3 now = Placement.Rotation(item) * center;
+            worst = Math.Max(worst, Dist(now, last)); away = Math.Max(away, Dist(now, start)); last = now;
+        }
+        Check(worst < 0.03f, "steering an item has no jumps, worst " + worst);
+        Check(Math.Abs(start.y) > 0.9f || (away > 0.8f && Dist(last, start) < 0.05f), "it goes round the head and comes back");
+    }
+    // Hats, with the camera in front and the stick going round in a circle.
+    var hat = new Layer("Hat") { Type = LayerType.Hat };
+    float worstTilt = 0, furthest = 0; Vector3 top = Placement.Rotation(hat) * new Vector3(0, 1, 0);
+    for (int i = 0; i < 4000; i++)
+    {
+        Vector3 hold = Placement.HatHold(top, Dir(0, 0));
+        Placement.Tilt(hat, Placement.Rotation(hat), hold, Placement.Steer(hold, 0.02f * (float)Math.Cos(i / 90.0), 0.02f * (float)Math.Sin(i / 90.0)));
+        Vector3 now = Placement.Rotation(hat) * new Vector3(0, 1, 0);
+        worstTilt = Math.Max(worstTilt, Dist(now, top)); furthest = Math.Max(furthest, Dist(now, new Vector3(0, 1, 0))); top = now;
+    }
+    Check(worstTilt < 0.05f && furthest > 0.5f, "steering a hat has no jumps, worst " + worstTilt);
+}
+
 // Hats: dragged by tilting, turned about their own axis.
 {
     for (int n = 0; n < 20000; n++)
