@@ -13,7 +13,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | Moving and turning your hat, one at a time | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
 | Item list in the passport's own style | Works with mouse and keyboard |
-| Controller | Implemented, not yet tried in the game |
+| Controller | Implemented, tried briefly in the game |
 | Body placement, resizing | Not implemented |
 
 ## Install

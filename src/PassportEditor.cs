@@ -15,7 +15,7 @@ namespace PeakLayers
         private const float RollPerNotch = 5f;
         private const float CommitDelay = 0.4f; // After rotating, or moving with a controller, which have no clear end.
         // Per second, with a controller.
-        private const float PadMove = 1.8f; // Radians.
+        private const float PadMove = 2.2f; // Radians.
         private const float PadRoll = 150f;
         private const float PadTurnHead = 150f;
 
@@ -159,7 +159,7 @@ namespace PeakLayers
 
             if (Mouse.current != null && _portrait != null) HandleMouse(Mouse.current);
             HandlePad();
-            if (_commitAt >= 0f && Time.unscaledTime >= _commitAt) CommitNow();
+            if (_commitAt >= 0f && !_dragging && Time.unscaledTime >= _commitAt) CommitNow(); // A drag saves when it ends.
             if (_page != null) UpdatePage();
         }
 
