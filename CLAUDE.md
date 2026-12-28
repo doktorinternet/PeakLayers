@@ -108,6 +108,7 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   the way from the mouse to that middle on the portrait.
 - The middle is what the item shows, not the middle of its card. Textures are not CPU-readable, so `CenterOf` measures it
   once per item from a render with the card turned to the camera.
+- The portrait's scout is moved by one `Animator` (`dummy.anim`). Its speed is 0 during a drag and only then, not while scrolling.
 - Hats are held halfway between their top and the camera (`Placement.HatHold`).
 - An item on the far side moves with `Placement.TurnGlobe` until it is well in view. The viewer's right is the head's -X.
 
