@@ -32,6 +32,12 @@ namespace PeakLayers
         public float Pitch;
         public float Roll;
 
+        /// <summary>
+        /// Higher means added later. Only for telling copies of an item apart in the list, see <see cref="ItemList.Number"/>.
+        /// Saved, so the numbers last, but not sent.
+        /// </summary>
+        public int Added;
+
         public Layer() { }
 
         public Layer(string item) { Item = item; }
@@ -54,6 +60,7 @@ namespace PeakLayers
                 result.Add(new Layer(layer.Item)
                 {
                     Type = layer.Type,
+                    Added = layer.Added,
                     Yaw = Placement.WrapDegrees(layer.Yaw),
                     Pitch = Placement.WrapDegrees(layer.Pitch),
                     Roll = Placement.WrapDegrees(layer.Roll),

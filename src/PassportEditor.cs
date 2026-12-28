@@ -7,30 +7,11 @@ using UnityEngine.UI;
 
 namespace PeakLayers
 {
-    /// <summary>Editing on the passport's accessory, eyes, mouth and hat tabs: drag items on the portrait, manage them in a small list.</summary>
-    internal sealed class PassportEditor : MonoBehaviour
+    /// <summary>Editing in the passport: drag items on the portrait, and manage them in the list of <see cref="PassportPage"/>.</summary>
+    internal sealed class PassportEditor : MonoBehaviour, PassportPage.IActions
     {
         private const float RollPerNotch = 5f;
         private const float RollCommitDelay = 0.4f;
-        private const int PickSize = 256;
-        private const int PickRadius = 3;
-        private const int PickThreshold = 12;
-        private const int VisibleRows = 12;
-        private const float RowHeight = 26f;
-        private const float LabelWidth = 160f; // Leaves room for the scrollbar.
-
-        private const string Help = "Click an item: add or remove it\n"
-            + "Shift+click an item: add another copy\n"
-            + "Drag on the portrait: move an item\n"
-            + "Scroll on the portrait: rotate the selected item\n"
-            + "Right-drag on the portrait: turn the head";
-
-        private const string PairHelp = "\nEyes are placed in pairs that mirror each other";
-
-        private const string HatHelp = "Click a hat: wear it, or take it off\n"
-            + "Drag on the portrait: move the hat\n"
-            + "Scroll on the portrait: turn the hat\n"
-            + "Right-drag on the portrait: turn the head";
 
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
@@ -38,15 +19,19 @@ namespace PeakLayers
         private PassportManager _manager;
         private RawImage _portrait;
         private Quaternion _dummyRotation;
-        private LayerType? _editing; // The type whose tab is open, if it can be edited.
+        private PassportPage _page; // Null if the passport did not have the layout we know.
+        private PortraitScan _scan; // Null if the portrait was not found.
+        private bool _outlineFailed;
+        private LayerType? _reordering; // The type being reordered by dragging in the list.
+        private bool _refresh; // The page shows something old.
+        private bool _open;
+        private Customization.Type _tab;
         private int _selected = -1;
         private bool _dragging;
         private Vector3 _grab;
         private bool _grabMirrored; // Holding the mirrored half of a pair.
         private Quaternion _grabStart; // For hats: how it was when grabbed. _grab is then where, in Face space.
         private float _commitAt = -1f;
-        private Vector2 _scroll;
-        private Rect _window = new Rect(20f, 200f, 330f, 0f);
 
         private static List<Layer> Layers => LocalLayers.Look?.Items;
 
@@ -59,22 +44,24 @@ namespace PeakLayers
             _portrait = _manager.uiObject.GetComponentsInChildren<RawImage>(true)
                 .FirstOrDefault(image => image.texture != null && image.texture == _manager.dummyCamera.targetTexture);
             if (_portrait == null) Plugin.Log.LogError("Passport portrait not found; items can be stacked but not dragged");
+            else _scan = new PortraitScan(_manager.dummyCamera, _portrait);
+            // Now, while the buttons to clone are still untouched by any animation.
+            Plugin.Guard("add the item list to the passport", () => _page = new PassportPage(_manager, this));
         }
 
         // ---- Called from patches ----
 
-        public static void ImportIfNeeded(LayerType type)
-        {
-            if (!Edits(type)) LocalLayers.ImportVanilla(type, Catalog.WornItem(type));
-        }
+        /// <summary>Every type at once, because the list and the portrait offer all worn items on any tab.</summary>
+        public static void ImportIfNeeded() { LocalLayers.ImportVanilla(Catalog.Supported, Catalog.WornItem); }
 
         /// <summary>Returns false if we do not manage this type, so the game should handle the click.</summary>
         public bool OnOptionClicked(CustomizationOption option)
         {
             var type = (LayerType)option.type;
-            ImportIfNeeded(type);
+            ImportIfNeeded();
             if (!Edits(type)) return false;
             bool addCopy = type != LayerType.Hat && Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+            _refresh = true;
             int existing = Layers.FindLastIndex(layer => Is(layer, type, option.name));
             if (Catalog.IsNone(option))
             {
@@ -94,7 +81,7 @@ namespace PeakLayers
             }
             else if (Layers.Count < Layer.Budget)
             {
-                Layers.Add(new Layer(option.name) { Type = type });
+                LocalLayers.Look.Add(new Layer(option.name) { Type = type });
                 _selected = Layers.Count - 1;
             }
             else
@@ -142,37 +129,97 @@ namespace PeakLayers
 
         private void Update()
         {
-            var tab = (LayerType)_manager.activeType;
-            LayerType? editing = _manager.isOpen && Catalog.IsSupported(tab) && Edits(tab) ? tab : (LayerType?)null;
-            if (editing != _editing)
-            {
-                StopEditing();
-                _editing = editing;
-                _selected = -1;
-                _scroll = Vector2.zero;
-            }
-            if (editing == null || Mouse.current == null) return;
-            // There is only one, so it needs no selecting.
-            if (editing == LayerType.Hat) _selected = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
+            if (_manager.isOpen != _open || _manager.activeType != _tab) OnTabChanged();
+            if (!_open || Layers == null) return;
 
-            if (_portrait != null) HandleMouse(Mouse.current);
+            if (Mouse.current != null && _portrait != null) HandleMouse(Mouse.current);
             if (_commitAt >= 0f && Time.unscaledTime >= _commitAt) CommitNow();
+            if (_page != null) UpdatePage();
         }
 
-        private void OnDisable() { StopEditing(); }
-
-        private void StopEditing()
+        // After the game's animations.
+        private void LateUpdate()
         {
+            if (!_open)
+            {
+                _scan?.ShowOutline(null, -1, false);
+                return;
+            }
+            if (_scan == null || _outlineFailed) return;
+            try
+            {
+                // There is only one hat, so that needs no telling apart.
+                bool outlined = HasSelection() && Layers[_selected].Type != LayerType.Hat;
+                bool turning = Mouse.current != null && Mouse.current.rightButton.isPressed;
+                _scan.ShowOutline(PreviewRig(), outlined ? _selected : -1, _dragging || turning || _commitAt >= 0f);
+            }
+            catch (System.Exception e)
+            {
+                // Would fail again every frame, and everything else works without it.
+                Plugin.Log.LogError("Stopped outlining the selected item: " + e);
+                _outlineFailed = true;
+                _scan.ShowOutline(null, -1, false);
+            }
+        }
+
+        private void OnDestroy() { _scan?.Destroy(); }
+
+        private void OnTabChanged()
+        {
+            FinishChange();
+            if (_manager.isOpen != _open) ResetHead();
+            _open = _manager.isOpen;
+            _tab = _manager.activeType;
+            _refresh = true;
+            // The selection stays if that is what opened the tab.
+            if (!HasSelection() || Layers[_selected].Type != Tab) _selected = -1;
+            // There is only one hat, so it needs no selecting.
+            if (Tab == LayerType.Hat && Layers != null) _selected = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
+        }
+
+        /// <summary>The type of the open tab, or null if it is one we do not handle, such as skin colours.</summary>
+        private LayerType? Tab => Catalog.IsSupported((LayerType)_tab) ? (LayerType)_tab : (LayerType?)null;
+
+        private void UpdatePage()
+        {
+            try
+            {
+                _page.Fit();
+                if (!_refresh) return;
+                _refresh = false;
+                LayerRig rig = PreviewRig();
+                _page.Refresh(Tab, _selected, rig != null && rig.HatForcedByOutfit);
+            }
+            catch (System.Exception e)
+            {
+                // Would fail again every frame. The passport and dragging work without it.
+                Plugin.Log.LogError("Removed the item list from the passport: " + e);
+                _page.Destroy();
+                _page = null;
+            }
+        }
+
+        private void OnDisable()
+        {
+            FinishChange();
+            ResetHead();
+        }
+
+        private void FinishChange()
+        {
+            FinishReorder();
             if (_dragging || _commitAt >= 0f) CommitNow();
-            _dragging = false;
+        }
+
+        private void ResetHead()
+        {
             if (_manager != null && _manager.dummy != null) _manager.dummy.transform.localRotation = _dummyRotation;
         }
 
         private void HandleMouse(Mouse mouse)
         {
-            Vector2 screen = mouse.position.ReadValue();
-            Vector2 uv = PortraitPoint(screen);
-            bool overPortrait = uv.x >= 0f && uv.x <= 1f && uv.y >= 0f && uv.y <= 1f && !OverWindow(screen);
+            Vector2 uv = PortraitPoint(mouse.position.ReadValue());
+            bool overPortrait = uv.x >= 0f && uv.x <= 1f && uv.y >= 0f && uv.y <= 1f;
             LayerRig rig = PreviewRig();
             if (rig == null) return;
 
@@ -181,91 +228,73 @@ namespace PeakLayers
                 _manager.dummy.transform.Rotate(0f, -mouse.delta.ReadValue().x * 0.5f, 0f, Space.Self);
             }
 
-            if (_editing == LayerType.Hat)
-            {
-                HandleHat(mouse, rig, uv, overPortrait);
-                return;
-            }
-
             if (overPortrait && mouse.leftButton.wasPressedThisFrame)
             {
-                LayerRig.Card picked = PickCard(rig, uv);
-                if (picked != null) _selected = picked.LayerIndex;
-                if (HasSelection())
-                {
-                    Layer layer = Layers[_selected];
-                    Vector3 point = HeadDirection(rig, uv);
-                    _dragging = true;
-                    _grabMirrored = picked != null ? picked.Mirrored : layer.IsPair() && Placement.IsMirroredSide(layer, point);
-                    _grab = Placement.Inverse(Placement.Rotation(layer)) * Unmirrored(point, _grabMirrored);
-                }
+                // Coming from the outfit or sash tab, the camera now starts moving in. Dragging has to wait for that.
+                bool canDrag = Tab != null;
+                PortraitScan.Pick? picked = _scan.PickItem(rig, uv, Layers.FindLastIndex(layer => layer.Type == LayerType.Hat));
+                if (picked != null) Select(picked.Value.Item);
+                if (canDrag && HasSelection()) Grab(rig, uv, picked);
             }
-
-            if (_dragging && HasSelection())
+            if (_dragging)
             {
-                if (mouse.leftButton.isPressed)
-                {
-                    Placement.MoveTo(Layers[_selected], _grab, Unmirrored(HeadDirection(rig, uv), _grabMirrored));
-                    LayerRig.RebuildFor(null);
-                }
-                else
-                {
-                    CommitNow();
-                }
+                if (!HasSelection() || !mouse.leftButton.isPressed) CommitNow();
+                else Drag(rig, uv);
             }
 
             float scroll = mouse.scroll.ReadValue().y;
-            if (overPortrait && scroll != 0f && HasSelection())
+            if (overPortrait && scroll != 0f && HasSelection()) Turn(rig, uv, Mathf.Sign(scroll) * RollPerNotch);
+        }
+
+        private void Grab(LayerRig rig, Vector2 uv, PortraitScan.Pick? picked)
+        {
+            Layer layer = Layers[_selected];
+            if (layer.Type == LayerType.Hat)
+            {
+                if (rig.HatForcedByOutfit) return; // Do not move a hat that cannot be seen.
+                _grab = HeadDirection(rig, uv, Placement.HatRadius);
+                _grabStart = Placement.Rotation(layer);
+            }
+            else
+            {
+                Vector3 point = HeadDirection(rig, uv);
+                _grabMirrored = picked != null ? picked.Value.Mirrored : layer.IsPair() && Placement.IsMirroredSide(layer, point);
+                _grab = Placement.Inverse(Placement.Rotation(layer)) * Unmirrored(point, _grabMirrored);
+            }
+            _dragging = true;
+        }
+
+        private void Drag(LayerRig rig, Vector2 uv)
+        {
+            Layer layer = Layers[_selected];
+            if (layer.Type == LayerType.Hat) Placement.Tilt(layer, _grabStart, _grab, HeadDirection(rig, uv, Placement.HatRadius));
+            else Placement.MoveTo(layer, _grab, Unmirrored(HeadDirection(rig, uv), _grabMirrored));
+            LayerRig.RebuildFor(null);
+        }
+
+        private void Turn(LayerRig rig, Vector2 uv, float degrees)
+        {
+            Layer layer = Layers[_selected];
+            if (layer.Type == LayerType.Hat)
+            {
+                if (rig.HatForcedByOutfit) return;
+                Placement.Twist(layer, degrees);
+                // A drag goes on from here.
+                _grab = HeadDirection(rig, uv, Placement.HatRadius);
+                _grabStart = Placement.Rotation(layer);
+            }
+            else
             {
                 // Spin about the point under the cursor, so the item turns in place.
-                Layer layer = Layers[_selected];
                 Vector3 cursor = HeadDirection(rig, uv);
                 bool mirrored = _dragging ? _grabMirrored : layer.IsPair() && Placement.IsMirroredSide(layer, cursor);
                 Vector3 point = Unmirrored(cursor, mirrored);
                 Vector3 grab = _dragging ? _grab : Placement.Inverse(Placement.Rotation(layer)) * point;
-                layer.Roll = Placement.WrapDegrees(layer.Roll + Mathf.Sign(scroll) * (mirrored ? -RollPerNotch : RollPerNotch));
+                layer.Roll = Placement.WrapDegrees(layer.Roll + (mirrored ? -degrees : degrees));
                 Placement.MoveTo(layer, grab, point);
-                LayerRig.RebuildFor(null);
-                _commitAt = Time.unscaledTime + RollCommitDelay;
             }
-        }
-
-        private void HandleHat(Mouse mouse, LayerRig rig, Vector2 uv, bool overPortrait)
-        {
-            // Do not move a hat that cannot be seen.
-            if (!HasSelection() || rig.HatForcedByOutfit) return;
-            Layer hat = Layers[_selected];
-            Vector3 cursor = HeadDirection(rig, uv, Placement.HatRadius);
-
-            if (overPortrait && mouse.leftButton.wasPressedThisFrame)
-            {
-                _dragging = true;
-                _grab = cursor;
-                _grabStart = Placement.Rotation(hat);
-            }
-            if (_dragging)
-            {
-                if (!mouse.leftButton.isPressed)
-                {
-                    CommitNow();
-                }
-                else
-                {
-                    Placement.Tilt(hat, _grabStart, _grab, cursor);
-                    LayerRig.RebuildFor(null);
-                }
-            }
-
-            float scroll = mouse.scroll.ReadValue().y;
-            if (overPortrait && scroll != 0f)
-            {
-                Placement.Twist(hat, Mathf.Sign(scroll) * RollPerNotch);
-                // A drag goes on from here.
-                _grab = cursor;
-                _grabStart = Placement.Rotation(hat);
-                LayerRig.RebuildFor(null);
-                _commitAt = Time.unscaledTime + RollCommitDelay;
-            }
+            LayerRig.RebuildFor(null);
+            _commitAt = Time.unscaledTime + RollCommitDelay;
         }
 
         private void CommitNow()
@@ -278,7 +307,7 @@ namespace PeakLayers
         /// <summary>A pair is stored as its unmirrored half, so work done on the other half is mirrored first.</summary>
         private static Vector3 Unmirrored(Vector3 point, bool mirrored) { return mirrored ? Placement.Mirror(point) : point; }
 
-        private bool HasSelection() { return _selected >= 0 && _selected < Layers.Count && Layers[_selected].Type == _editing; }
+        private bool HasSelection() { return Layers != null && _selected >= 0 && _selected < Layers.Count; }
 
         private LayerRig PreviewRig()
         {
@@ -306,148 +335,57 @@ namespace PeakLayers
                 card.localPosition, radius * card.localScale.x, out _);
         }
 
-        /// <summary>
-        /// Finds the topmost card of the open tab's type at a point, or null, by rendering the preview with one item at a time and looking for
-        /// a changed pixel. Slower than maths, but correct for any texture and only done on a click.
-        /// </summary>
-        private LayerRig.Card PickCard(LayerRig rig, Vector2 uv)
+        // ---- The list, and selecting from the portrait ----
+
+        /// <summary>Also opens the item's tab.</summary>
+        public void Select(int item)
         {
-            List<LayerRig.Card> candidates = rig.Cards.Where(c => Layers[c.LayerIndex].Type == _editing)
-                .OrderByDescending(c => c.Material.renderQueue).ToList();
-            if (candidates.Count == 0) return null;
-            Camera camera = _manager.dummyCamera;
-            RenderTexture shown = camera.targetTexture;
-            RenderTexture previous = RenderTexture.active;
-            RenderTexture target = RenderTexture.GetTemporary(PickSize, PickSize, 24, RenderTextureFormat.ARGB32);
-            const int size = PickRadius * 2 + 1;
-            var pixels = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            int x = Mathf.Clamp((int)(uv.x * PickSize) - PickRadius, 0, PickSize - size);
-            int y = Mathf.Clamp((int)(uv.y * PickSize) - PickRadius, 0, PickSize - size);
-
-            Color32[] Snapshot()
-            {
-                camera.Render();
-                RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(x, y, size, size), 0, 0, false);
-                return pixels.GetPixels32();
-            }
-
-            try
-            {
-                camera.targetTexture = target;
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = true;
-                Color32[] bare = Snapshot();
-                foreach (LayerRig.Card card in candidates)
-                {
-                    card.Renderer.forceRenderingOff = false;
-                    Color32[] worn = Snapshot();
-                    card.Renderer.forceRenderingOff = true;
-                    for (int i = 0; i < worn.Length; i++)
-                    {
-                        int change = Mathf.Abs(worn[i].r - bare[i].r) + Mathf.Abs(worn[i].g - bare[i].g) + Mathf.Abs(worn[i].b - bare[i].b);
-                        if (change > PickThreshold) return card;
-                    }
-                }
-                return null;
-            }
-            finally
-            {
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = false;
-                camera.targetTexture = shown;
-                RenderTexture.active = previous;
-                RenderTexture.ReleaseTemporary(target);
-                Destroy(pixels);
-            }
+            if (Layers == null || item < 0 || item >= Layers.Count) return;
+            FinishChange();
+            _selected = item;
+            _refresh = true;
+            var tab = (Customization.Type)Layers[item].Type;
+            if (tab == _manager.activeType) return;
+            _manager.OpenTab(tab);
+            _tab = tab; // Update must not take this for the player switching tabs, which ends a drag.
         }
 
-        // ---- List window ----
-
-        private static float GuiScale => Mathf.Max(1f, Screen.height / 1080f);
-
-        private bool OverWindow(Vector2 screen)
+        public void Move(int item, bool up)
         {
-            return _window.Contains(new Vector2(screen.x, Screen.height - screen.y) / GuiScale);
+            int other = ItemList.Neighbour(Layers, item, up);
+            if (other < 0) return;
+            _selected = ItemList.MoveTo(Layers, item, other);
+            ApplyListChange(Layers[other].Type);
         }
 
-        private void OnGUI()
+        /// <summary>One step of dragging an item through the list. Shows it, but saves and sends nothing yet.</summary>
+        public void Reorder(int item, int target)
         {
-            if (_editing == null || Layers == null) return;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(GuiScale, GuiScale, 1f));
-            _window.height = 0f; // Let it shrink again when items are removed.
-            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"{Title(_editing.Value)} (all items: {Layers.Count}/{Layer.Budget})");
+            _selected = ItemList.MoveTo(Layers, item, target);
+            _reordering = Layers[_selected].Type;
+            _refresh = true;
+            LayerRig.RebuildFor(null);
         }
 
-        private static string Title(LayerType type)
+        public void FinishReorder()
         {
-            switch (type)
-            {
-                case LayerType.Eyes: return "Eyes";
-                case LayerType.Mouth: return "Mouths";
-                case LayerType.Hat: return "Hat";
-                default: return "Accessories";
-            }
+            if (_reordering == null) return;
+            LayerType type = _reordering.Value;
+            _reordering = null; // First, since this ends up here again.
+            ApplyListChange(type);
         }
 
-        private void DrawWindow(int id)
+        public void ResetPlacement(int item)
         {
-            bool changed = false;
-            // Decided up front: controls must not appear or vanish halfway through a click.
-            bool showReset = HasSelection();
-            // Only the open tab's type, since the order between types is fixed.
-            List<int> rows = Enumerable.Range(0, Layers.Count).Where(i => Layers[i].Type == _editing).ToList();
-            bool scrolls = rows.Count > VisibleRows;
-            bool hat = _editing == LayerType.Hat;
-            GUILayout.Label(hat ? HatHelp : _editing == LayerType.Eyes ? Help + PairHelp : Help);
-            if (hat && PreviewRig() is LayerRig rig && rig.HatForcedByOutfit) GUILayout.Label("Your outfit comes with its own hat");
-            // Short lists get their natural height. A scroll view that is slightly too low shows scrollbars, and those
-            // take up room themselves, so it can stay too low after the list grows. Hence no horizontal one either.
-            if (scrolls)
-            {
-                _scroll = GUILayout.BeginScrollView(_scroll, false, true, GUIStyle.none, GUI.skin.verticalScrollbar,
-                    GUILayout.Height(VisibleRows * RowHeight));
-            }
-            // Top of the list is drawn on top.
-            for (int row = rows.Count - 1; row >= 0; row--)
-            {
-                int i = rows[row];
-                Layer layer = Layers[i];
-                GUILayout.BeginHorizontal();
-                string label = Catalog.Find(layer) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
-                if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(LabelWidth)) && i != _selected) _selected = i;
-                if (!hat && GUILayout.Button("Up") && row < rows.Count - 1) { Swap(i, rows[row + 1]); changed = true; }
-                if (!hat && GUILayout.Button("Down") && row > 0) { Swap(i, rows[row - 1]); changed = true; }
-                if (GUILayout.Button("X"))
-                {
-                    Layers.RemoveAt(i);
-                    if (_selected == i) _selected = row > 0 ? rows[row - 1] : -1;
-                    else if (_selected > i) _selected--;
-                    changed = true;
-                }
-                GUILayout.EndHorizontal();
-                if (changed) break; // The list moved under us; draw the rest next frame.
-            }
-            if (scrolls) GUILayout.EndScrollView();
-
-            if (showReset && GUILayout.Button("Reset selected position") && HasSelection())
-            {
-                Layers[_selected].ResetPlacement();
-                changed = true;
-            }
-            GUI.DragWindow();
-            if (changed) ApplyListChange();
+            Layers[item].ResetPlacement();
+            ApplyListChange(Layers[item].Type);
         }
 
-        private static string Label(string item)
+        public void Remove(int item)
         {
-            if (item.StartsWith("Hat_")) return item.Substring(4).TrimStart("0123456789_".ToCharArray()).Replace('_', ' '); // Numbered.
-            string prefix = new[] { "Accessory_", "Eye_", "Mouth_" }.FirstOrDefault(p => item.StartsWith(p)) ?? "";
-            return item.Substring(prefix.Length).Replace('_', ' ');
-        }
-
-        private void Swap(int from, int to)
-        {
-            (Layers[from], Layers[to]) = (Layers[to], Layers[from]);
-            _selected = to;
+            LayerType type = Layers[item].Type;
+            _selected = ItemList.Remove(Layers, item);
+            ApplyListChange(type);
         }
 
         private static void StoreVanilla(LayerType type)
@@ -460,11 +398,11 @@ namespace PeakLayers
             else if (type == LayerType.Hat) CharacterCustomization.SetCharacterHat(index);
         }
 
-        private void ApplyListChange()
+        private void ApplyListChange(LayerType type)
         {
-            _dragging = false;
-            LocalLayers.Commit();
-            if (_editing != null) StoreVanilla(_editing.Value);
+            _refresh = true;
+            CommitNow();
+            StoreVanilla(type);
             _manager.dummy.UpdateDummy();
             Highlight(_manager);
         }

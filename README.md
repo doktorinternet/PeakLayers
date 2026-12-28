@@ -12,6 +12,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | The same for mouths, which all move when you talk | Works with mouse and keyboard |
 | Moving and turning your hat, one at a time | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
+| Item list in the passport's own style | Works with mouse and keyboard |
 | Controller | Not tested; dragging and rotating need a mouse |
 | Body placement, resizing | Not implemented |
 
@@ -36,8 +37,13 @@ Open the passport and go to the accessory, eyes, mouth or hat tab.
 | Scroll on the portrait | Rotate the selected item |
 | Right-drag on the portrait | Turn the head to reach the sides and back |
 
-The list window selects, reorders, resets and removes items of the open tab. The top of the list is drawn on top. You can
-wear up to 32 items in total.
+The page left of the passport lists everything you wear, grouped by type, and shows how many of the 32 items you have used.
+Click an item there or on the portrait to select it; that also opens its tab. The buttons below the list move the selected item
+up or down among items of its type, reset its position, or remove it. You can also drag items in the list to reorder them. The
+top of each group is drawn on top.
+
+The selected item is outlined on the portrait, except the hat. Copies of an item are numbered in the order you added them.
+The controls are explained at the top of the passport.
 
 Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
 eyes and eyes over mouths, except the few accessories that the game itself puts under them.
@@ -81,7 +87,7 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 
 Alone:
 
-1. The accessory you already wore is in the list and looks unchanged.
+1. The accessory, eyes, mouth and hat you already wore are in the list and look unchanged.
 2. Add three items and drag each one. The item under the cursor is picked and follows it.
 3. Turn the head and place something on the back.
 4. Overlap two items and reorder them. The order changes without flicker.
@@ -106,13 +112,26 @@ Alone:
 20. In first person a moved hat is not in view, and its shadow on the ground is moved too. Without a hat there is no hat shadow.
 21. Your moved hat shows in the ending cutscenes and when you look like a chicken.
 
+22. The list page slides in and out with the passport and matches its margins, font, colours and sounds. The help on the
+    passport's upper page changes with the tab. List items rise when hovered, and do not move when clicked.
+23. Click items of every type in the list and on the portrait, also where they overlap and from the skin and outfit tabs. The
+    right one is selected and its tab opens. Clicking an eye under a hat's brim picks the hat.
+24. Move items up and down, reset and remove them from the list. Buttons that do nothing are greyed out.
+25. Wear 32 items. The list has pages, its arrows work, and it says it is full.
+26. Try 16:9, 16:10, 4:3 and ultrawide. The page covers nothing of the passport, and dragging still follows the cursor.
+27. Drag list items up and down, also out of their group and out of the list. The order on the head follows, and is kept after
+    a restart. A plain click still only selects.
+28. Wear three copies of an item. Reorder them: the numbers follow the items, also after a restart. Remove one: the rest close up.
+29. Select items that overlap, sit behind the hat or are on the back of the head. The outline stays for as long as the item is
+    selected, fits the right item and does not trail behind while dragging. The frame rate stays acceptable.
+
 With a second player:
 
-22. Changes show up for the other player when you release the mouse.
-23. Join in both orders. Nobody loses their accessories.
-24. A player without the mod looks normal to you and sees only your top item.
-25. Use a cosmetic pack only one of you has. Only that item is skipped.
-26. Both wear 32 items. The frame rate stays acceptable.
+30. Changes show up for the other player when you release the mouse.
+31. Join in both orders. Nobody loses their accessories.
+32. A player without the mod looks normal to you and sees only your top item.
+33. Use a cosmetic pack only one of you has. Only that item is skipped.
+34. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

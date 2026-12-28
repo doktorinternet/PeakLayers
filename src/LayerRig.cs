@@ -68,6 +68,9 @@ namespace PeakLayers
         /// <summary>Whether the player's own hat is out of sight because their outfit brings another.</summary>
         public bool HatForcedByOutfit => _hat != null && _hat.ForcedByOutfit;
 
+        /// <summary>The player's own hat, or null if none is showing.</summary>
+        public Renderer OwnHat => _hat?.Own;
+
         public static void Attach(PhotonPlayer owner, CustomizationRefs refs)
         {
             Attach(owner, refs.accessoryRenderer, refs.mouthRenderer, refs.thirdEye, refs.EyeRenderers, refs);

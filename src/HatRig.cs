@@ -38,6 +38,9 @@ namespace PeakLayers
         /// <summary>Whether the outfit brings its own hat, which is shown instead of the player's.</summary>
         public bool ForcedByOutfit { get; private set; }
 
+        /// <summary>The player's own hat as drawn by us, or null if there is none to see.</summary>
+        public Renderer Own { get; private set; }
+
         /// <summary>
         /// <paramref name="edited"/> false means the player has the game's own hat. Otherwise they wear
         /// <paramref name="option"/> placed as <paramref name="layer"/>, or no hat if those are null.
@@ -46,6 +49,7 @@ namespace PeakLayers
         {
             int forced = Catalog.OutfitHat(owner);
             ForcedByOutfit = forced >= 0;
+            Own = null;
             if (!edited && !_changed) return;
             _changed = true;
             RememberPoses(); // Cosmetic packs can add hats later.
@@ -70,6 +74,7 @@ namespace PeakLayers
                 candidate.gameObject.SetActive(i == shown);
                 if (i == shown) hat = candidate;
             }
+            if (edited && !ForcedByOutfit) Own = hat;
             if (hat != null) Place(Root(hat), Root(hat), turn);
             DrawShadow(hat, turn);
         }
