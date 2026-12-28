@@ -41,13 +41,15 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `LayerRig.cs` | Draws one player's layers on one head |
 | `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
-| `PassportEditor.cs` | Mouse editing, item picking, list window |
+| `PassportEditor.cs` | Mouse editing, item picking, what the list's buttons do |
+| `PassportPage.cs` | The list page and help text, cloned from the passport's own UI |
+| `ItemList.cs` | Order, grouping and paging of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
 | `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
 | `Look.cs` | One player's items, and which types they have edited |
 | `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | One item, head maths, network format |
 
-`Layer`, `Look`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
+`Layer`, `Look`, `ItemList`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
 
 ## Keep sync separate
@@ -117,6 +119,18 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   `Customization.hats`. They keep their vanilla place.
 - `hatShadowMeshFilter` is a separate object that the game places only when cosmetic data arrives, so `HatRig` moves it too.
 - There is one hat at most. Picking another keeps the placement.
+
+## Passport UI
+
+- The canvas is always 720 units high and as wide as the screen's shape allows. `Canvas/Panel` holds the whole passport; its open
+  and close animation moves only `m_AnchoredPosition.y`, so children slide along and x is ours to change.
+- The passport page is full. Free are the space beside it (285 units each side at 16:9) and the lowest 95 units of the cover
+  above it (`BG (1)`), which are on screen at any resolution.
+- Item buttons are animated by an `Animator` that keeps setting the size, position and colour of `Box` (about 60 by 60), but not its
+  scale or anchors. Shape clones with those. The hover and click sounds are child objects that the animations switch on.
+- Clone in `Awake`, before any animation has run, and remove `PassportButton` and the old `onClick` from clones.
+- The list shows all types on every tab, so opening the passport imports every type, and selecting an item opens its tab.
+- If the layout changes, `PassportPage` throws and is logged and removed; the passport and dragging keep working.
 
 ## Budget and format
 

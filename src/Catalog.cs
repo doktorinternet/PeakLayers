@@ -38,11 +38,10 @@ namespace PeakLayers
             }
         }
 
-        /// <summary>Whether this version can draw a type. Others can be looked up, but keep their vanilla look.</summary>
-        public static bool IsSupported(LayerType type)
-        {
-            return type == LayerType.Accessory || type == LayerType.Eyes || type == LayerType.Mouth || type == LayerType.Hat;
-        }
+        /// <summary>The types this version can draw. Others can be looked up, but keep their vanilla look.</summary>
+        public static readonly LayerType[] Supported = { LayerType.Accessory, LayerType.Eyes, LayerType.Mouth, LayerType.Hat };
+
+        public static bool IsSupported(LayerType type) { return Array.IndexOf(Supported, type) >= 0; }
 
         /// <summary>Null if the item is unknown here, for example because it comes from a pack that is not installed.</summary>
         public static CustomizationOption Find(Layer layer)

@@ -230,6 +230,23 @@ for (int n = 0; n < 50000; n++)
     Check(look.Top(LayerType.Accessory, l => l.Item != "Pack").Item == "Scar" && look.Top(LayerType.Eyes, l => true).Item == "Eye_B" && look.Top(LayerType.Hat, l => true) == null, "the vanilla fallback is the top usable item of its own type");
 }
 
+// Item list.
+{
+    Layer Item(LayerType type, string name) => new(name) { Type = type };
+    var items = new List<Layer> { Item(LayerType.Mouth, "m"), Item(LayerType.Accessory, "a1"), Item(LayerType.Eyes, "e"), Item((LayerType)99, "?"), Item(LayerType.Accessory, "a2"), Item(LayerType.Hat, "h"), Item(LayerType.Accessory, "a3") };
+    string Names(IEnumerable<int> rows) => string.Join(" ", rows.Select(i => items[i].Item));
+    var rows = ItemList.Rows(items);
+    Check(Names(rows) == "h a3 a2 a1 e m", "the list groups by type, top items first, and leaves out unknown types");
+    Check(ItemList.Neighbour(items, 4, true) == 6 && ItemList.Neighbour(items, 4, false) == 1, "neighbours skip other types");
+    Check(ItemList.Neighbour(items, 6, true) == -1 && ItemList.Neighbour(items, 1, false) == -1 && ItemList.Neighbour(items, 2, true) == -1, "the ends of a group have no neighbour beyond them");
+    var pages = ItemList.Pages(items, rows, 90, 20, 10);
+    Check(pages.Count == 2 && Names(pages[0]) == "h a3 a2" && Names(pages[1]) == "a1 e m", "pages leave room for headings, also repeated ones");
+    Check(ItemList.Pages(items, rows, 1, 20, 10).All(p => p.Count == 1) && ItemList.Pages(items, new List<int>(), 100, 20, 10).Single().Count == 0, "pages are never empty, except the only one");
+    Check(ItemList.Remove(items, 4) == 1 && Names(ItemList.Rows(items)) == "h a3 a1 e m", "removing selects the item below");
+    Check(ItemList.Remove(items, 1) == 4 && items[4].Item == "a3", "removing the lowest selects the one above, at its new index");
+    Check(ItemList.Remove(items, 4) == -1, "removing the last of a type selects nothing");
+}
+
 // Save file.
 string dir = Directory.CreateTempSubdirectory("peaklayers").FullName, file = Path.Combine(dir, "PeakLayers.json"); var warnings = new List<string>();
 Check(LayerFile.Load(file, warnings.Add) == null && warnings.Count == 0, "no file means unused");

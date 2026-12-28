@@ -44,7 +44,7 @@ namespace PeakLayers
     {
         private static void Postfix(PassportManager __instance)
         {
-            __instance.gameObject.AddComponent<PassportEditor>();
+            Plugin.Guard("add the editor to the passport", () => __instance.gameObject.AddComponent<PassportEditor>());
         }
     }
 
@@ -93,10 +93,6 @@ namespace PeakLayers
     [HarmonyPatch(typeof(PassportManager), nameof(PassportManager.OpenTab))]
     internal static class ImportOnFirstUse
     {
-        private static void Prefix(Customization.Type type)
-        {
-            var opened = (LayerType)type;
-            if (Catalog.IsSupported(opened)) Plugin.Guard("import worn item", () => PassportEditor.ImportIfNeeded(opened));
-        }
+        private static void Prefix() { Plugin.Guard("import worn items", PassportEditor.ImportIfNeeded); }
     }
 }

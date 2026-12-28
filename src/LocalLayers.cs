@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PeakLayers
 {
@@ -19,11 +20,19 @@ namespace PeakLayers
             Plugin.Guard("load saved layers", () => Look = LayerFile.Load(path, Plugin.Log.LogWarning));
         }
 
-        /// <summary>First use of a type: adopt whatever the player is already wearing. Null means none.</summary>
-        public static void ImportVanilla(LayerType type, string wornItem)
+        /// <summary>
+        /// First use of each type: adopt whatever the player is already wearing. <paramref name="wornItem"/> gives null
+        /// for none.
+        /// </summary>
+        public static void ImportVanilla(IEnumerable<LayerType> types, Func<LayerType, string> wornItem)
         {
             if (Look == null) Look = new Look();
-            if (Look.Import(type, wornItem)) Commit();
+            bool changed = false;
+            foreach (LayerType type in types)
+            {
+                if (!Look.Edits(type)) changed |= Look.Import(type, wornItem(type));
+            }
+            if (changed) Commit();
         }
 
         /// <summary>Redraws, saves and tells listeners. Call once per finished change, not every frame of a drag.</summary>
