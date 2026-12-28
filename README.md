@@ -1,7 +1,7 @@
 # PeakLayers
 
 A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories, eyes and mouths at once and
-dragging them anywhere around your scout's head, inspired by the character creator in ROUNDS.
+dragging them, and your hat, anywhere around your scout's head, inspired by the character creator in ROUNDS.
 
 **Status: early prototype (0.2.0)**, built against PEAK 3.2.0.
 
@@ -10,9 +10,10 @@ dragging them anywhere around your scout's head, inspired by the character creat
 | Stacking, dragging, rotating and saving accessories | Works with mouse and keyboard |
 | The same for eyes, in mirrored pairs | Works with mouse and keyboard |
 | The same for mouths, which all move when you talk | Works with mouse and keyboard |
+| Moving and turning your hat, one at a time | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
 | Controller | Not tested; dragging and rotating need a mouse |
-| Hats, body placement, resizing | Not implemented |
+| Body placement, resizing | Not implemented |
 
 ## Install
 
@@ -24,7 +25,7 @@ MultiCosmetic is installed.
 
 ## Use
 
-Open the passport and go to the accessory, eyes or mouth tab.
+Open the passport and go to the accessory, eyes, mouth or hat tab.
 
 | Action | Result |
 |---|---|
@@ -41,11 +42,15 @@ wear up to 32 items in total.
 Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
 eyes and eyes over mouths, except the few accessories that the game itself puts under them.
 
+You wear one hat at a time. Clicking another replaces it in the same place, and clicking the one you wear takes it off. Drag to
+tilt it and scroll to turn it. An outfit that comes with its own hat shows that one, in its normal position. Ghosts have no
+hats, as in the normal game.
+
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
 ## Multiplayer
 
-Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes and top mouth in
+Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes, top mouth and hat in
 their normal positions, and look normal to you. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
 
@@ -93,14 +98,21 @@ Alone:
 15. Overlap mouths with eyes and accessories. Eyes are always over mouths, also while the head turns.
 16. Your ghost and the ending cutscenes show your eyes and mouths. In the final one, scouts scream with the game's own
     mouth, while their eyes and accessories stay.
+17. The hat you already wore looks unchanged after opening the hat tab. Drag it, turn it, and pick another: it takes the old
+    one's place. Take it off and put one on again.
+18. Move the propeller, wizard and jester hats, and a cap whose colour comes from the outfit. All of them move, and the cap
+    still changes with the outfit.
+19. Wear a bundled-up outfit. Its hood sits normally and cannot be dragged. Your own hat returns with another outfit.
+20. In first person a moved hat is not in view, and its shadow on the ground is moved too. Without a hat there is no hat shadow.
+21. Your moved hat shows in the ending cutscenes and when you look like a chicken.
 
 With a second player:
 
-17. Changes show up for the other player when you release the mouse.
-18. Join in both orders. Nobody loses their accessories.
-19. A player without the mod looks normal to you and sees only your top item.
-20. Use a cosmetic pack only one of you has. Only that item is skipped.
-21. Both wear 32 items. The frame rate stays acceptable.
+22. Changes show up for the other player when you release the mouse.
+23. Join in both orders. Nobody loses their accessories.
+24. A player without the mod looks normal to you and sees only your top item.
+25. Use a cosmetic pack only one of you has. Only that item is skipped.
+26. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

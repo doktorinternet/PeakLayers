@@ -56,6 +56,7 @@ namespace PeakLayers
         private Renderer _thirdEye;
         private Renderer _eye; // Null if this head has no ordinary pair of eyes.
         private Renderer _mirroredEye;
+        private HatRig _hat; // Null if this head has no hats, such as a ghost's.
         // Types with items we could not find, and the options that were searched.
         private readonly Dictionary<LayerType, CustomizationOption[]> _missing = new Dictionary<LayerType, CustomizationOption[]>();
         private float _nextRetry;
@@ -64,7 +65,16 @@ namespace PeakLayers
 
         public IReadOnlyList<Card> Cards => _cards;
 
-        public static void Attach(PhotonPlayer owner, Renderer accessory, Renderer mouth, GameObject thirdEye, Renderer[] eyes)
+        /// <summary>Whether the player's own hat is out of sight because their outfit brings another.</summary>
+        public bool HatForcedByOutfit => _hat != null && _hat.ForcedByOutfit;
+
+        public static void Attach(PhotonPlayer owner, CustomizationRefs refs)
+        {
+            Attach(owner, refs.accessoryRenderer, refs.mouthRenderer, refs.thirdEye, refs.EyeRenderers, refs);
+        }
+
+        /// <param name="hats">Null for ghosts: the game gives them no hats.</param>
+        public static void Attach(PhotonPlayer owner, Renderer accessory, Renderer mouth, GameObject thirdEye, Renderer[] eyes, CustomizationRefs hats)
         {
             if (owner == null || accessory == null || mouth == null) return;
             GameObject face = accessory.transform.parent.gameObject;
@@ -79,6 +89,8 @@ namespace PeakLayers
             rig._mouth = mouth;
             rig._thirdEye = thirdEye != null ? thirdEye.GetComponent<Renderer>() : null;
             rig.FindEyes(eyes);
+            if (hats == null || hats.hatTransform == null || hats.playerHats == null) rig._hat = null;
+            else if (rig._hat == null || !rig._hat.IsFor(hats)) rig._hat = new HatRig(hats, face.transform, accessory.transform);
             rig.Rebuild();
         }
 
@@ -123,6 +135,8 @@ namespace PeakLayers
 
             var wanted = new List<Wanted>();
             int items = 0;
+            CustomizationOption hat = null;
+            Layer hatLayer = null;
             _missing.Clear();
             for (int i = 0; layers != null && i < layers.Count && items < Layer.Budget; i++)
             {
@@ -134,7 +148,13 @@ namespace PeakLayers
                     continue;
                 }
                 items++;
-                if (layers[i].Type == LayerType.Eyes)
+                if (layers[i].Type == LayerType.Hat)
+                {
+                    // Only one is worn. We never store more, but other players' data could.
+                    hat = option;
+                    hatLayer = layers[i];
+                }
+                else if (layers[i].Type == LayerType.Eyes)
                 {
                     if (_eye == null) continue;
                     wanted.Add(new Wanted { LayerIndex = i, Option = option, Base = _eye });
@@ -176,6 +196,7 @@ namespace PeakLayers
                 t.localRotation = (card.Mirrored ? Placement.MirroredRotation(layer) : Placement.Rotation(layer)) * vanilla.localRotation;
             }
             MirrorFaceState();
+            _hat?.Draw(_owner, look != null && look.Edits(LayerType.Hat), hat, hatLayer);
         }
 
         private Card CreateCard(Wanted wanted)

@@ -15,6 +15,23 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 - References come from the game folder. Never commit game, Unity or BepInEx DLLs, or decompiled game code.
 - Rendering, input and real networking can only be checked in the game. Say so when they have not been.
 
+## Tickets
+
+Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
+
+- Milestone `1.0 MVP` holds what the release needs, `Later` what it does not. The label `nice-to-have` marks a ticket that
+  is wanted for its milestone but does not block it. Features are labelled `enhancement`.
+- A ticket has a short description, its dependencies ("Depends on #1"), open questions under "To decide", and a
+  checklist of what must work. Read the tickets it mentions too, and "For later tickets" in the pull requests before it.
+- Investigate and settle "To decide" before building. Ask the user when the answer changes what players see or do.
+- One branch per ticket, `feature/<short-name>`, from an up-to-date `main`. One pull request, titled like the ticket, with
+  "Closes #N" in its description.
+- The pull request says what was tested offline, what was tried in the game, and what was not confirmed. Anything found
+  that belongs to another ticket goes under "For later tickets" there.
+- Do not test with several players per ticket; that is #8. The release (#9) comes last.
+- Keep the README's status, usage and in-game checklist, and the facts in this file, up to date in the same pull request.
+- When a ticket is dropped or merged into another, close it as not planned with a comment that says why.
+
 ## Code map
 
 | File | Role |
@@ -22,6 +39,7 @@ dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers
 | `Plugin.cs` | Entry point; `Guard` wraps everything that runs inside game methods |
 | `Patches.cs` | All Harmony patches |
 | `LayerRig.cs` | Draws one player's layers on one head |
+| `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, item picking, list window |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
@@ -87,14 +105,26 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   rotated cards, so every eye looks the same way.
 - With a full budget the eyes are not imported and stay vanilla, since hiding them would leave the player without any.
 
+## Hats
+
+- Hats are models on every head, switched on by index (`CustomizationRefs.playerHats`). We move those objects instead of
+  cloning them, so the game keeps colouring them, hiding them in first person and so on. Ghosts have none.
+- They fit around the head's centre, so placement is a rotation about it, as for cards. Move the direct child of
+  `hatTransform`: the propeller hat is a skinned mesh whose own transform does nothing. Never move `hatTransform` itself; the
+  game animates its height for the chicken look.
+- Drag them with `Placement.Tilt`, not `MoveTo`, which keeps items upright and would spin a hat held near the top of the head.
+- An outfit can force a hat (`overrideHat`, only the two bundled-up ones). Those hoods are in `playerHats` but not in
+  `Customization.hats`. They keep their vanilla place.
+- `hatShadowMeshFilter` is a separate object that the game places only when cosmetic data arrives, so `HatRig` moves it too.
+- There is one hat at most. Picking another keeps the placement.
+
 ## Budget and format
 
 - `Layer.Budget` (32) is shared by all item types. It is a performance choice, not a limit from the game: every item is
   an extra renderer on every copy of the player's head, for everyone in the room.
 - Apply it when adding and when drawing, never when reading. A version with a smaller budget must draw what it can of a
   longer list instead of rejecting it.
-- `LayerType` already lists eyes, mouths and hats, but hats are not drawn yet (`Catalog.IsSupported`). Unsupported
-  types are ignored when drawing and kept in the save file.
+- Types that a version cannot draw (`Catalog.IsSupported`) are ignored when drawing and kept in the save file.
 - Each item in the network format has a size prefix. Add new fields at the end of an item, with a default for older
   senders; that needs no version bump. Decode them only if bytes remain.
 - Mouths and under-eye items take queues just below 3008. Past 8 of them that dips under 3000, still within Unity's transparent

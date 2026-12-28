@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace PeakLayers
 {
-    /// <summary>Editing on the passport's accessory, eyes and mouth tabs: drag items on the portrait, manage them in a small list.</summary>
+    /// <summary>Editing on the passport's accessory, eyes, mouth and hat tabs: drag items on the portrait, manage them in a small list.</summary>
     internal sealed class PassportEditor : MonoBehaviour
     {
         private const float RollPerNotch = 5f;
@@ -27,6 +27,11 @@ namespace PeakLayers
 
         private const string PairHelp = "\nEyes are placed in pairs that mirror each other";
 
+        private const string HatHelp = "Click a hat: wear it, or take it off\n"
+            + "Drag on the portrait: move the hat\n"
+            + "Scroll on the portrait: turn the hat\n"
+            + "Right-drag on the portrait: turn the head";
+
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
 
@@ -38,6 +43,7 @@ namespace PeakLayers
         private bool _dragging;
         private Vector3 _grab;
         private bool _grabMirrored; // Holding the mirrored half of a pair.
+        private Quaternion _grabStart; // For hats: how it was when grabbed. _grab is then where, in Face space.
         private float _commitAt = -1f;
         private Vector2 _scroll;
         private Rect _window = new Rect(20f, 200f, 330f, 0f);
@@ -68,7 +74,7 @@ namespace PeakLayers
             var type = (LayerType)option.type;
             ImportIfNeeded(type);
             if (!Edits(type)) return false;
-            bool addCopy = Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+            bool addCopy = type != LayerType.Hat && Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
             int existing = Layers.FindLastIndex(layer => Is(layer, type, option.name));
             if (Catalog.IsNone(option))
             {
@@ -79,6 +85,12 @@ namespace PeakLayers
             {
                 Layers.RemoveAt(existing);
                 _selected = Layers.FindLastIndex(layer => layer.Type == type);
+            }
+            else if (type == LayerType.Hat && Layers.Exists(layer => layer.Type == type))
+            {
+                // Only one hat at a time. The new one goes where the old one was.
+                _selected = Layers.FindLastIndex(layer => layer.Type == type);
+                Layers[_selected].Item = option.name;
             }
             else if (Layers.Count < Layer.Budget)
             {
@@ -140,6 +152,8 @@ namespace PeakLayers
                 _scroll = Vector2.zero;
             }
             if (editing == null || Mouse.current == null) return;
+            // There is only one, so it needs no selecting.
+            if (editing == LayerType.Hat) _selected = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
 
             if (_portrait != null) HandleMouse(Mouse.current);
             if (_commitAt >= 0f && Time.unscaledTime >= _commitAt) CommitNow();
@@ -165,6 +179,12 @@ namespace PeakLayers
             if (overPortrait && mouse.rightButton.isPressed)
             {
                 _manager.dummy.transform.Rotate(0f, -mouse.delta.ReadValue().x * 0.5f, 0f, Space.Self);
+            }
+
+            if (_editing == LayerType.Hat)
+            {
+                HandleHat(mouse, rig, uv, overPortrait);
+                return;
             }
 
             if (overPortrait && mouse.leftButton.wasPressedThisFrame)
@@ -210,6 +230,44 @@ namespace PeakLayers
             }
         }
 
+        private void HandleHat(Mouse mouse, LayerRig rig, Vector2 uv, bool overPortrait)
+        {
+            // Do not move a hat that cannot be seen.
+            if (!HasSelection() || rig.HatForcedByOutfit) return;
+            Layer hat = Layers[_selected];
+            Vector3 cursor = HeadDirection(rig, uv, Placement.HatRadius);
+
+            if (overPortrait && mouse.leftButton.wasPressedThisFrame)
+            {
+                _dragging = true;
+                _grab = cursor;
+                _grabStart = Placement.Rotation(hat);
+            }
+            if (_dragging)
+            {
+                if (!mouse.leftButton.isPressed)
+                {
+                    CommitNow();
+                }
+                else
+                {
+                    Placement.Tilt(hat, _grabStart, _grab, cursor);
+                    LayerRig.RebuildFor(null);
+                }
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (overPortrait && scroll != 0f)
+            {
+                Placement.Twist(hat, Mathf.Sign(scroll) * RollPerNotch);
+                // A drag goes on from here.
+                _grab = cursor;
+                _grabStart = Placement.Rotation(hat);
+                LayerRig.RebuildFor(null);
+                _commitAt = Time.unscaledTime + RollCommitDelay;
+            }
+        }
+
         private void CommitNow()
         {
             _dragging = false;
@@ -239,13 +297,13 @@ namespace PeakLayers
             return new Vector2((local.x - rect.rect.xMin) / rect.rect.width, (local.y - rect.rect.yMin) / rect.rect.height);
         }
 
-        private Vector3 HeadDirection(LayerRig rig, Vector2 uv)
+        private Vector3 HeadDirection(LayerRig rig, Vector2 uv, float radius = Placement.CardRadius)
         {
             Ray ray = _manager.dummyCamera.ViewportPointToRay(uv);
             Transform face = rig.transform;
             Transform card = rig.AccessoryCard;
             return Placement.HeadDirection(face.InverseTransformPoint(ray.origin), face.InverseTransformVector(ray.direction),
-                card.localPosition, Placement.CardRadius * card.localScale.x, out _);
+                card.localPosition, radius * card.localScale.x, out _);
         }
 
         /// <summary>
@@ -325,6 +383,7 @@ namespace PeakLayers
             {
                 case LayerType.Eyes: return "Eyes";
                 case LayerType.Mouth: return "Mouths";
+                case LayerType.Hat: return "Hat";
                 default: return "Accessories";
             }
         }
@@ -337,7 +396,9 @@ namespace PeakLayers
             // Only the open tab's type, since the order between types is fixed.
             List<int> rows = Enumerable.Range(0, Layers.Count).Where(i => Layers[i].Type == _editing).ToList();
             bool scrolls = rows.Count > VisibleRows;
-            GUILayout.Label(_editing == LayerType.Eyes ? Help + PairHelp : Help);
+            bool hat = _editing == LayerType.Hat;
+            GUILayout.Label(hat ? HatHelp : _editing == LayerType.Eyes ? Help + PairHelp : Help);
+            if (hat && PreviewRig() is LayerRig rig && rig.HatForcedByOutfit) GUILayout.Label("Your outfit comes with its own hat");
             // Short lists get their natural height. A scroll view that is slightly too low shows scrollbars, and those
             // take up room themselves, so it can stay too low after the list grows. Hence no horizontal one either.
             if (scrolls)
@@ -353,8 +414,8 @@ namespace PeakLayers
                 GUILayout.BeginHorizontal();
                 string label = Catalog.Find(layer) != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
                 if (GUILayout.Toggle(i == _selected, label, GUI.skin.button, GUILayout.Width(LabelWidth)) && i != _selected) _selected = i;
-                if (GUILayout.Button("Up") && row < rows.Count - 1) { Swap(i, rows[row + 1]); changed = true; }
-                if (GUILayout.Button("Down") && row > 0) { Swap(i, rows[row - 1]); changed = true; }
+                if (!hat && GUILayout.Button("Up") && row < rows.Count - 1) { Swap(i, rows[row + 1]); changed = true; }
+                if (!hat && GUILayout.Button("Down") && row > 0) { Swap(i, rows[row - 1]); changed = true; }
                 if (GUILayout.Button("X"))
                 {
                     Layers.RemoveAt(i);
@@ -378,6 +439,7 @@ namespace PeakLayers
 
         private static string Label(string item)
         {
+            if (item.StartsWith("Hat_")) return item.Substring(4).TrimStart("0123456789_".ToCharArray()).Replace('_', ' '); // Numbered.
             string prefix = new[] { "Accessory_", "Eye_", "Mouth_" }.FirstOrDefault(p => item.StartsWith(p)) ?? "";
             return item.Substring(prefix.Length).Replace('_', ' ');
         }
@@ -395,6 +457,7 @@ namespace PeakLayers
             if (type == LayerType.Accessory) CharacterCustomization.SetCharacterAccessory(index);
             else if (type == LayerType.Eyes) CharacterCustomization.SetCharacterEyes(index);
             else if (type == LayerType.Mouth) CharacterCustomization.SetCharacterMouth(index);
+            else if (type == LayerType.Hat) CharacterCustomization.SetCharacterHat(index);
         }
 
         private void ApplyListChange()

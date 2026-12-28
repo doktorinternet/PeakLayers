@@ -15,8 +15,7 @@ namespace PeakLayers
                 // Same exclusions as the game, plus bots, which share their host's player.
                 if (refs.PlayerRenderers[0] == null || __instance.ignorePlayerCosmetics
                     || character.isBot || character.data.isScoutmaster) return;
-                LayerRig.Attach(__instance.overridePhotonPlayer ?? character.photonView.Owner,
-                    refs.accessoryRenderer, refs.mouthRenderer, refs.thirdEye, refs.EyeRenderers);
+                LayerRig.Attach(__instance.overridePhotonPlayer ?? character.photonView.Owner, refs);
             });
         }
     }
@@ -26,9 +25,7 @@ namespace PeakLayers
     {
         private static void Postfix(PlayerCustomizationDummy __instance, Photon.Realtime.Player player)
         {
-            Plugin.Guard("draw layers on a dummy", () => LayerRig.Attach(player ?? Photon.Pun.PhotonNetwork.LocalPlayer,
-                __instance.refs.accessoryRenderer, __instance.refs.mouthRenderer, __instance.refs.thirdEye,
-                __instance.refs.EyeRenderers));
+            Plugin.Guard("draw layers on a dummy", () => LayerRig.Attach(player ?? Photon.Pun.PhotonNetwork.LocalPlayer, __instance.refs));
         }
     }
 
@@ -38,7 +35,7 @@ namespace PeakLayers
         private static void Postfix(PlayerGhost __instance)
         {
             Plugin.Guard("draw layers on a ghost", () => LayerRig.Attach(__instance.m_owner.photonView.Owner,
-                __instance.accessoryRenderer, __instance.mouthRenderer, __instance.thirdEye, __instance.EyeRenderers));
+                __instance.accessoryRenderer, __instance.mouthRenderer, __instance.thirdEye, __instance.EyeRenderers, null));
         }
     }
 
@@ -68,7 +65,7 @@ namespace PeakLayers
                 topIndex = PassportEditor.VanillaIndex(type, out top);
             });
             // Nothing to store instead: the game stores the clicked item, as without the mod. After taking off the
-            // last eyes or mouth, that is what players without the mod still see.
+            // last eyes, mouth or hat, that is what players without the mod still see.
             if (top == null) return;
             option = top;
             index = topIndex;
