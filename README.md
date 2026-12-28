@@ -33,8 +33,8 @@ Open the passport and go to the accessory, eyes, mouth or hat tab.
 | Click an item | Add it, or remove it if you are wearing it |
 | Shift+click an item | Add another copy |
 | Click the empty item | Remove all accessories |
-| Drag on the portrait | Move an item around the head |
-| Scroll on the portrait | Rotate the selected item |
+| Drag on the portrait | Move the item under the cursor, or else the selected one, around the head |
+| Scroll on the portrait | Rotate the selected item in place |
 | Right-drag on the portrait | Turn the head to reach the sides and back |
 
 The page left of the passport lists everything you wear, grouped by type, and shows how many of the 32 items you have used.
@@ -42,10 +42,14 @@ Click an item there or on the portrait to select it; that also opens its tab. Th
 up or down among items of its type, reset its position, or remove it. You can also drag items in the list to reorder them. The
 top of each group is drawn on top.
 
+The selected item moves and rotates the same way wherever the mouse is on the portrait. If it is on the far side of the head,
+dragging moves it as if you turned a globe: drag right and it comes into view from the left.
+
 The selected item is outlined on the portrait, except the hat. Copies of an item are numbered in the order you added them.
 The controls are explained at the top of the passport.
 
-Eyes come in pairs: move or rotate one eye and the other mirrors it. A pair counts as one item. Accessories are drawn over
+Eyes come in pairs: move or rotate one eye and the other mirrors it. Dragging beside them
+moves the one nearest to the mouse. A pair counts as one item. Accessories are drawn over
 eyes and eyes over mouths, except the few accessories that the game itself puts under them.
 
 You wear one hat at a time. Clicking another replaces it in the same place, and clicking the one you wear takes it off. Drag to
@@ -125,13 +129,20 @@ Alone:
 29. Select items that overlap, sit behind the hat or are on the back of the head. The outline stays for as long as the item is
     selected, fits the right item and does not trail behind while dragging. The frame rate stays acceptable.
 
+30. Select an item, then drag from on it, from elsewhere on the head and from beside the head. It moves the same way each time and
+    never jumps at the start. Try an accessory drawn off centre such as a moustache, eyes, a mouth and a hat.
+31. Scroll with the mouse in the same places, also during a drag. The item turns in place.
+32. Select a pair and drag from beside it. The eye nearest to the mouse follows.
+33. Turn the head so that the selected item is behind it, and drag. It comes round from the other side and then follows the mouse,
+    without a jump. Turn the head during a drag too.
+
 With a second player:
 
-30. Changes show up for the other player when you release the mouse.
-31. Join in both orders. Nobody loses their accessories.
-32. A player without the mod looks normal to you and sees only your top item.
-33. Use a cosmetic pack only one of you has. Only that item is skipped.
-34. Both wear 32 items. The frame rate stays acceptable.
+34. Changes show up for the other player when you release the mouse.
+35. Join in both orders. Nobody loses their accessories.
+36. A player without the mod looks normal to you and sees only your top item.
+37. Use a cosmetic pack only one of you has. Only that item is skipped.
+38. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

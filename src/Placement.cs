@@ -16,8 +16,8 @@ namespace PeakLayers
         /// <summary>Radius used for dragging hats, which stick out from the head.</summary>
         public const float HatRadius = 1.6f;
 
-        /// <summary>How far each vanilla eye is turned from straight ahead, in degrees.</summary>
-        public const float EyeYaw = 20f;
+        /// <summary>A hat is held at most this far from the point of the head that is nearest to the camera.</summary>
+        private const float MaxHatHold = 60f;
 
         /// <summary>Rotation of a card that is upright and faces straight ahead, such as the vanilla accessory's.</summary>
         private static readonly Quaternion FrontCard = new Quaternion(-0.5f, 0.5f, 0.5f, 0.5f);
@@ -37,11 +37,10 @@ namespace PeakLayers
 
         public static Vector3 Mirror(Vector3 direction) { return new Vector3(-direction.x, direction.y, direction.z); }
 
-        /// <summary>Whether a direction is on the side of the head where a pair's mirrored half is.</summary>
-        public static bool IsMirroredSide(Layer pair, Vector3 direction)
+        /// <summary>Direction of the middle of a card, given its rotation in Face space.</summary>
+        public static Vector3 CardCenter(Quaternion cardRotation)
         {
-            Vector3 eye = Rotation(pair) * (Axis(0, 1, 0, EyeYaw) * new Vector3(0, 0, 1));
-            return eye.x * direction.x < 0f;
+            return Unit(cardRotation * Inverse(FrontCard) * new Vector3(0, 0, 1));
         }
 
         /// <summary>Whether one card is turned further to the head's left (-X) than another.</summary>
@@ -110,13 +109,62 @@ namespace PeakLayers
         /// </summary>
         public static void Tilt(Layer layer, Quaternion start, Vector3 from, Vector3 to)
         {
+            if (1f + Dot(Unit(from), Unit(to)) < 1e-4f) return; // Exactly opposite: wait for the next movement.
+            SetRotation(layer, Between(from, to) * start);
+        }
+
+        /// <summary>The shortest turn from one direction to another, or any of them if they are opposite.</summary>
+        public static Quaternion Between(Vector3 from, Vector3 to)
+        {
             from = Unit(from);
             to = Unit(to);
             float w = 1f + Dot(from, to);
-            if (w < 1e-4f) return; // Exactly opposite: every way is as short, so wait for the next movement.
-            float x = from.y * to.z - from.z * to.y, y = from.z * to.x - from.x * to.z, z = from.x * to.y - from.y * to.x;
-            float scale = 1f / (float)Math.Sqrt(x * x + y * y + z * z + w * w);
-            SetRotation(layer, new Quaternion(x * scale, y * scale, z * scale, w * scale) * start);
+            Vector3 axis = Cross(from, to);
+            if (w < 1e-4f)
+            {
+                w = 0f;
+                axis = Cross(from, Math.Abs(from.y) < 0.9f ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0));
+            }
+            float scale = 1f / (float)Math.Sqrt(Dot(axis, axis) + w * w);
+            return new Quaternion(axis.x * scale, axis.y * scale, axis.z * scale, w * scale);
+        }
+
+        /// <summary>Turns the layer in place, about <paramref name="center"/> (a direction in the layer's own space).</summary>
+        public static void Spin(Layer layer, Vector3 center, float degrees)
+        {
+            center = Unit(center);
+            SetRotation(layer, Rotation(layer) * Axis(center.x, center.y, center.z, degrees));
+        }
+
+        /// <summary>
+        /// Moves a direction as if the head were a globe turned by its visible side. Used for items on the far side.
+        /// </summary>
+        /// <param name="right">To the right as seen by someone facing the head, in radians.</param>
+        /// <param name="up">In radians. Stops just before the poles, where there is no left and right.</param>
+        public static Vector3 TurnGlobe(Vector3 direction, float right, float up)
+        {
+            direction = Unit(direction);
+            double heading = Math.Atan2(direction.x, direction.z) - right; // The viewer's right is the head's left.
+            double height = Math.Asin(Math.Max(-1f, Math.Min(1f, direction.y)));
+            double limit = Math.Max(89 * Rad, Math.Abs(height));
+            height = Math.Max(-limit, Math.Min(limit, height + up));
+            double level = Math.Cos(height);
+            return new Vector3((float)(Math.Sin(heading) * level), (float)Math.Sin(height), (float)(Math.Cos(heading) * level));
+        }
+
+        /// <summary>
+        /// Where to hold a hat, given the directions of its top and of the camera: halfway, which is the side of the hat
+        /// that faces the camera. A hat facing away is held by the near side of the head, which turns it like a globe.
+        /// </summary>
+        public static Vector3 HatHold(Vector3 top, Vector3 camera)
+        {
+            top = Unit(top);
+            camera = Unit(camera);
+            float angle = (float)(Math.Acos(Math.Max(-1f, Math.Min(1f, Dot(top, camera)))) / Rad);
+            Vector3 axis = Cross(camera, top);
+            if (Dot(axis, axis) < 1e-6f) return camera;
+            axis = Unit(axis);
+            return Unit(Axis(axis.x, axis.y, axis.z, Math.Min(angle / 2f, MaxHatHold)) * camera);
         }
 
         /// <summary>Turns the layer about its own upright axis, like a hat being turned on the head.</summary>
@@ -175,6 +223,11 @@ namespace PeakLayers
         }
 
         private static float Dot(Vector3 a, Vector3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+        private static Vector3 Cross(Vector3 a, Vector3 b)
+        {
+            return new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+        }
 
         private static Vector3 Unit(Vector3 v) { return v * (1f / (float)Math.Sqrt(Math.Max(1e-12f, Dot(v, v)))); }
     }

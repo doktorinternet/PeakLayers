@@ -50,14 +50,8 @@ Check(reachable > 10000, "enough reachable drags were tested");
     // Card rotations from the game's character prefab.
     Quaternion left = new(-0.579f, 0.406f, 0.406f, 0.579f), right = new(-0.406f, 0.579f, 0.579f, 0.406f), front = new(-0.5f, 0.5f, 0.5f, 0.5f);
     Check(Placement.IsLeftOf(left, right) && !Placement.IsLeftOf(right, left), "the eyes are told apart");
-    Quaternion turned = right * Placement.Inverse(front);
-    Check(Dist(turned * Dir(0, 0), Dir(Placement.EyeYaw, 0)) < 5e-3, "EyeYaw matches the prefab");
+    Check(Dist(Placement.CardCenter(right), Dir(20, 0)) < 5e-3 && Dist(Placement.CardCenter(left), Dir(-20, 0)) < 5e-3 && Dist(Placement.CardCenter(front), Dir(0, 0)) < 1e-5, "the middle of the eye and accessory cards");
     Check(Dist(Placement.MirroredRotation(new Layer("a")) * Dir(20, 30), Dir(20, 30)) < 1e-6, "an unmoved pair is vanilla");
-    var eyes = new Layer("Eye") { Type = LayerType.Eyes };
-    Check(Placement.IsMirroredSide(eyes, Dir(-20, 0)) && !Placement.IsMirroredSide(eyes, Dir(20, 0)), "each side picks its own eye");
-    eyes.Yaw = -60;
-    Check(!Placement.IsMirroredSide(eyes, Dir(-40, 0)) && Placement.IsMirroredSide(eyes, Dir(40, 0)), "also after the eyes have crossed over");
-
     int dragged = 0;
     for (int n = 0; n < 5000; n++)
     {
@@ -74,6 +68,37 @@ Check(reachable > 10000, "enough reachable drags were tested");
         if (Math.Sqrt(rolled.y*rolled.y+rolled.z*rolled.z) > Math.Abs(to.y) + 0.01) { dragged++; Check(Dist(Placement.MirroredRotation(pair) * held, to) < 5e-3, "the mirrored half follows the cursor"); }
     }
     Check(dragged > 2000, "enough mirrored drags were tested");
+}
+
+// Turning in place, and moving items on the far side of the head.
+{
+    float Angle(Vector3 a, Vector3 b) => (float)(Math.Acos(Math.Clamp(a.x*b.x + a.y*b.y + a.z*b.z, -1, 1)) * 180 / Math.PI);
+    for (int n = 0; n < 5000; n++)
+    {
+        var item = new Layer("a") { Yaw = rng.Next(-180, 181), Pitch = rng.Next(-90, 91), Roll = rng.Next(-180, 181) };
+        Vector3 center = Dir(rng.Next(-80, 81), rng.Next(-80, 81)), v = Dir(rng.Next(-180, 181), rng.Next(-90, 91));
+        Vector3 at = Placement.Rotation(item) * center, other = Placement.Rotation(item) * v;
+        Placement.Spin(item, center, 5);
+        Check(Dist(Placement.Rotation(item) * center, at) < 3e-3, "scrolling keeps the middle of an item in place");
+        Placement.Spin(item, center, -5);
+        Check(Dist(Placement.Rotation(item) * v, other) < 5e-3, "scrolling back undoes it");
+
+        Vector3 a = Dir(rng.Next(-180, 181), rng.Next(-90, 91)), b = Dir(rng.Next(-180, 181), rng.Next(-90, 91));
+        Check(Dist(Placement.Between(a, b) * a, b) < 2e-2, "the turn between two directions");
+        Check(Dist(Placement.Between(a, new Vector3(-a.x, -a.y, -a.z)) * a, new Vector3(-a.x, -a.y, -a.z)) < 2e-2, "also when they are opposite");
+
+        Vector3 hold = Placement.HatHold(a, b);
+        Check(Angle(hold, b) < 60.1f && Angle(hold, a) + Angle(hold, b) < Angle(a, b) + 0.5f, "a hat is held between its top and the camera, on the near side");
+        Check(Dist(Placement.TurnGlobe(a, 0, 0), a) < 1e-3, "no movement, no turning");
+    }
+    var rolled = new Layer("a") { Roll = 10 }; Placement.Spin(rolled, Dir(0, 0), 5);
+    Check(Math.Abs(rolled.Roll - 15) < 0.01, "positive degrees turn like roll");
+    Check(Dist(Placement.HatHold(Dir(0, 90), Dir(0, 0)), Dir(0, 45)) < 1e-3, "an ordinary hat is held by its front");
+    // Seen from the front, the viewer's right is -X.
+    Check(Dist(Placement.TurnGlobe(Dir(0, 0), 0.1f, 0), Dir(-0.1 * 180 / Math.PI, 0)) < 1e-4, "the near side of the globe follows the mouse");
+    Check(Placement.TurnGlobe(Dir(180, 0), 0.5f, 0).x > 0.4f, "dragging right brings hidden items towards the left edge");
+    Check(Dist(Placement.TurnGlobe(Dir(170, 0), 0, 0.5f), Dir(170, 0.5 * 180 / Math.PI)) < 1e-3, "up is up on the far side too");
+    Check(Dist(Placement.TurnGlobe(Dir(170, 80), 0, 9), Dir(170, 89)) < 1e-3, "it stops before the top");
 }
 
 // Hats: dragged by tilting, turned about their own axis.

@@ -42,7 +42,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, selecting, what the list's buttons do |
-| `PortraitScan.cs`, `Outline.cs` | Picking items on the portrait and outlining the selected one, by comparing renders |
+| `PortraitScan.cs`, `Outline.cs` | Picking items on the portrait, outlining the selected one and finding its middle, by comparing renders |
 | `PassportPage.cs` | The list page and help text, cloned from the passport's own UI |
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
@@ -102,10 +102,20 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   ghosts and cutscene doubles alike. It replaces the worn mouth's texture, whichever that is.
 - Vanilla stores one accessory index. We keep it on the top layer so unmodded players see something sensible.
 
+## Dragging and rotating
+
+- Items are held by their own middle, never by the point under the mouse, so the mouse's place makes no difference. `_hold` is
+  the way from the mouse to that middle on the portrait.
+- The middle is what the item shows, not the middle of its card. Textures are not CPU-readable, so `CenterOf` measures it
+  once per item from a render with the card turned to the camera.
+- Hats are held halfway between their top and the camera (`Placement.HatHold`).
+- An item on the far side moves with `Placement.TurnGlobe` until it is well in view. The viewer's right is the head's -X.
+
 ## Eyes
 
 - A pair is one `Layer` and one item of the budget, drawn as two cards. It stores the right eye (+X); the left one is
-  `Placement.MirroredRotation`. The editor mirrors the cursor when the left one is held.
+  `Placement.MirroredRotation`. The editor mirrors the cursor when the left one is held. A drag that starts on neither holds
+  the one that looks nearest to the mouse.
 - The game moves pupils with `_EyePosition` in the card's own space (+x right, +y down). `Placement.Gaze` turns it back on
   rotated cards, so every eye looks the same way.
 - With a full budget the eyes are not imported and stay vanilla, since hiding them would leave the player without any.

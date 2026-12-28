@@ -228,6 +228,60 @@ namespace PeakLayers
             }
         }
 
+        /// <summary>
+        /// Finds the middle of what a card shows, on the portrait and with the card turned to <paramref name="rotation"/>.
+        /// Null if it shows nothing. Needed because many items are not drawn in the middle of their card.
+        /// </summary>
+        public Vector2? FindCenter(LayerRig rig, LayerRig.Card card, Quaternion rotation)
+        {
+            DrawAtOnce(rig);
+            Transform moved = card.Renderer.transform;
+            Quaternion before = moved.localRotation;
+            Renderer hat = rig.OwnHat;
+            RenderTexture shown = _camera.targetTexture;
+            RenderTexture previous = RenderTexture.active;
+            var pixels = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+
+            Color32[] Snapshot()
+            {
+                _camera.Render();
+                RenderTexture.active = _wornTarget;
+                pixels.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
+                return pixels.GetPixels32();
+            }
+
+            try
+            {
+                _camera.targetTexture = _wornTarget;
+                if (hat != null) hat.forceRenderingOff = true;
+                foreach (LayerRig.Card other in rig.Cards) other.Renderer.forceRenderingOff = true;
+                Color32[] bare = Snapshot();
+                moved.localRotation = rotation;
+                card.Renderer.forceRenderingOff = false;
+                Color32[] worn = Snapshot();
+
+                long count = 0, x = 0, y = 0;
+                for (int i = 0; i < worn.Length; i++)
+                {
+                    if (!Differ(worn[i], bare[i])) continue;
+                    count++;
+                    x += i % Size;
+                    y += i / Size;
+                }
+                if (count == 0) return null;
+                return new Vector2(((float)x / count + 0.5f) / Size, ((float)y / count + 0.5f) / Size);
+            }
+            finally
+            {
+                moved.localRotation = before;
+                foreach (LayerRig.Card other in rig.Cards) other.Renderer.forceRenderingOff = false;
+                if (hat != null) hat.forceRenderingOff = false;
+                _camera.targetTexture = shown;
+                RenderTexture.active = previous;
+                Object.Destroy(pixels);
+            }
+        }
+
         private static bool Differ(Color32 a, Color32 b)
         {
             return System.Math.Abs(a.r - b.r) + System.Math.Abs(a.g - b.g) + System.Math.Abs(a.b - b.b) > Threshold;
