@@ -42,6 +42,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, selecting, what the list's buttons do |
+| `EditorPad.cs` | Reads the controller for the editor, and keeps the right stick from moving between buttons meanwhile |
 | `PortraitScan.cs`, `Outline.cs` | Picking items on the portrait, outlining the selected one and finding its middle, by comparing renders |
 | `PassportPage.cs` | The list page and help text, cloned from the passport's own UI |
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
@@ -111,6 +112,19 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - The portrait's scout is moved by one `Animator` (`dummy.anim`). Its speed is 0 during a drag and only then, not while scrolling.
 - Hats are held halfway between their top and the camera (`Placement.HatHold`).
 - An item on the far side moves with `Placement.TurnGlobe` until it is well in view. The viewer's right is the head's -X.
+
+## Controller
+
+- While the passport is open the game uses A and X (confirm), B (close), Start (close), the left stick and the d-pad. The right
+  stick also moves between buttons in all menus, so `EditorPad` switches `EventSystem.sendNavigationEvents` off while it moves an
+  item. That has to happen in `InputSystem.onAfterUpdate`, before the event system runs, and must always be undone.
+- Both shoulders together are push-to-talk. The right trigger opens the passport, so nothing is read until all are released.
+- All passport buttons use automatic navigation, and so do our clones. Give new buttons a `Button` within reach and they work.
+- Disabling or hiding the button that has the focus makes the game jump to the passport's first item. Wrap such changes in
+  `PassportPage.KeepFocus`.
+- `InputHandler.GetCurrentUsedInputScheme` tells whether a controller is in use. Its button pictures are sprite tags
+  (`InputSpriteData`), with the same numbers for every kind of controller.
+- The stick always moves items like on a globe (`Placement.Steer`), not towards a point like the mouse does.
 
 ## Eyes
 

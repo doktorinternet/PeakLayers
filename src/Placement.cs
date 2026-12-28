@@ -153,6 +153,17 @@ namespace PeakLayers
         }
 
         /// <summary>
+        /// Like <see cref="TurnGlobe"/>, but over the same distance at any height. For a controller's stick, which moves
+        /// items at a steady speed.
+        /// </summary>
+        public static Vector3 Steer(Vector3 direction, float right, float up)
+        {
+            direction = Unit(direction);
+            float level = (float)Math.Sqrt(direction.x * direction.x + direction.z * direction.z);
+            return TurnGlobe(direction, right / Math.Max(level, 0.25f), up); // Limited, or it would spin at the poles.
+        }
+
+        /// <summary>
         /// Where to hold a hat, given the directions of its top and of the camera: halfway, which is the side of the hat
         /// that faces the camera. A hat facing away is held by the near side of the head, which turns it like a globe.
         /// </summary>

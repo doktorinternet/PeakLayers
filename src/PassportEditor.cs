@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using Zorro.ControllerSupport;
 
 namespace PeakLayers
 {
@@ -11,7 +13,11 @@ namespace PeakLayers
     internal sealed class PassportEditor : MonoBehaviour, PassportPage.IActions
     {
         private const float RollPerNotch = 5f;
-        private const float RollCommitDelay = 0.4f;
+        private const float CommitDelay = 0.4f; // After rotating, or moving with a controller, which have no clear end.
+        // Per second, with a controller.
+        private const float PadMove = 1.8f; // Radians.
+        private const float PadRoll = 150f;
+        private const float PadTurnHead = 150f;
 
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
@@ -39,6 +45,11 @@ namespace PeakLayers
         private Vector2 _lastMouse; // Only for that.
         private readonly Dictionary<CustomizationOption, Vector3> _centers = new Dictionary<CustomizationOption, Vector3>();
         private float _commitAt = -1f;
+        private readonly EditorPad _pad = new EditorPad();
+        private bool _steering; // Moving or rotating with the controller right now.
+        private bool? _steerMirrored; // Which half of a pair that holds. Null while not steering.
+        private bool _addCopy; // The click being handled comes from the controller's button for copies.
+        private GamepadType? _helpFor; // The controller that the help explains, or null for mouse and keyboard.
 
         private static List<Layer> Layers => LocalLayers.Look?.Items;
 
@@ -67,7 +78,7 @@ namespace PeakLayers
             var type = (LayerType)option.type;
             ImportIfNeeded();
             if (!Edits(type)) return false;
-            bool addCopy = type != LayerType.Hat && Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
+            bool addCopy = type != LayerType.Hat && (_addCopy || (Keyboard.current != null && Keyboard.current.shiftKey.isPressed));
             _refresh = true;
             int existing = Layers.FindLastIndex(layer => Is(layer, type, option.name));
             if (Catalog.IsNone(option))
@@ -137,15 +148,17 @@ namespace PeakLayers
         private void Update()
         {
             try { Edit(); }
-            finally { PauseScout(_dragging); } // Before this frame's animation, so the head stays where it was grabbed.
+            finally { PauseScout(_dragging || _steering); } // Before this frame's animation, so the head stays where it was grabbed.
         }
 
         private void Edit()
         {
+            _steering = false;
             if (_manager.isOpen != _open || _manager.activeType != _tab) OnTabChanged();
             if (!_open || Layers == null) return;
 
             if (Mouse.current != null && _portrait != null) HandleMouse(Mouse.current);
+            HandlePad();
             if (_commitAt >= 0f && Time.unscaledTime >= _commitAt) CommitNow();
             if (_page != null) UpdatePage();
         }
@@ -163,7 +176,7 @@ namespace PeakLayers
             {
                 // There is only one hat, so that needs no telling apart.
                 bool outlined = HasSelection() && Layers[_selected].Type != LayerType.Hat;
-                bool turning = Mouse.current != null && Mouse.current.rightButton.isPressed;
+                bool turning = _pad.Shoulder != 0f || (Mouse.current != null && Mouse.current.rightButton.isPressed);
                 _scan.ShowOutline(PreviewRig(), outlined ? _selected : -1, _dragging || turning || _commitAt >= 0f);
             }
             catch (System.Exception e)
@@ -180,7 +193,12 @@ namespace PeakLayers
         private void OnTabChanged()
         {
             FinishChange();
-            if (_manager.isOpen != _open) ResetHead();
+            if (_manager.isOpen != _open)
+            {
+                ResetHead();
+                if (_manager.isOpen) _pad.Start();
+                else _pad.Stop();
+            }
             _open = _manager.isOpen;
             _tab = _manager.activeType;
             _refresh = true;
@@ -198,10 +216,13 @@ namespace PeakLayers
             try
             {
                 _page.Fit();
+                GamepadType? pad = EditorPad.InUse ? InputHandler.GetGamepadType() : (GamepadType?)null;
+                if (pad != _helpFor) _refresh = true;
+                _helpFor = pad;
                 if (!_refresh) return;
                 _refresh = false;
                 LayerRig rig = PreviewRig();
-                _page.Refresh(Tab, _selected, rig != null && rig.HatForcedByOutfit);
+                _page.Refresh(Tab, _selected, rig != null && rig.HatForcedByOutfit, pad != null);
             }
             catch (System.Exception e)
             {
@@ -214,6 +235,7 @@ namespace PeakLayers
 
         private void OnDisable()
         {
+            _pad.Stop();
             FinishChange();
             PauseScout(false);
             ResetHead();
@@ -269,6 +291,69 @@ namespace PeakLayers
 
             float scroll = mouse.scroll.ReadValue().y;
             if (overPortrait && scroll != 0f && HasSelection()) Turn(rig, uv, Mathf.Sign(scroll) * RollPerNotch);
+        }
+
+        private void HandlePad()
+        {
+            _pad.Read(Tab != null && _portrait != null);
+            if (_pad.YPressed) AddFocusedCopy();
+            float time = Mathf.Min(Time.unscaledDeltaTime, 0.05f); // No jumps after a hitch.
+            if (_pad.Shoulder != 0f) _manager.dummy.transform.Rotate(0f, -_pad.Shoulder * PadTurnHead * time, 0f, Space.Self);
+
+            LayerRig rig = PreviewRig();
+            bool steering = _pad.Stick != Vector2.zero || _pad.Triggered != 0f;
+            if (!steering || rig == null || _portrait == null || Tab == null || _dragging || !HasSelection())
+            {
+                _steerMirrored = null;
+                return;
+            }
+            Layer layer = Layers[_selected];
+            LayerRig.Card card = null;
+            if (layer.Type == LayerType.Hat ? rig.HatForcedByOutfit : (card = SelectedCard(rig)) == null) return; // Not shown.
+            _steering = true;
+            if (card != null && (_steerMirrored == null || !layer.IsPair())) // Another item can be selected meanwhile.
+            {
+                // The half that is in view, and otherwise always the same one.
+                Vector3 center = CenterOf(rig, card);
+                _steerMirrored = IsMirroredNearest(rig, layer, center, OnPortrait(rig, PointOnHead(layer, center, false)));
+            }
+            if (_pad.Stick != Vector2.zero) Steer(rig, layer, card, _pad.Stick * (PadMove * time));
+            if (_pad.Triggered != 0f) Turn(rig, Vector2.zero, _pad.Triggered * PadRoll * time);
+        }
+
+        /// <summary>Moves the item over the head by an angle. Unlike with the mouse it can go all the way round.</summary>
+        /// <param name="card">Null for a hat.</param>
+        private void Steer(LayerRig rig, Layer layer, LayerRig.Card card, Vector2 angle)
+        {
+            if (card == null)
+            {
+                Vector3 hold = Placement.HatHold(Placement.Rotation(layer) * Vector3.up, TowardsCamera(rig, Vector3.zero));
+                Placement.Tilt(layer, Placement.Rotation(layer), hold, Placement.Steer(hold, angle.x, angle.y));
+            }
+            else
+            {
+                Vector3 center = CenterOf(rig, card);
+                bool mirrored = _steerMirrored == true;
+                Vector3 target = Placement.Steer(PointOnHead(layer, center, mirrored), angle.x, angle.y);
+                Placement.MoveTo(layer, center, Unmirrored(target, mirrored));
+            }
+            LayerRig.RebuildFor(null);
+            _commitAt = Time.unscaledTime + CommitDelay;
+        }
+
+        /// <summary>The controller's version of Shift+click, on the passport's button that has the focus.</summary>
+        private void AddFocusedCopy()
+        {
+            EventSystem events = EventSystem.current;
+            GameObject focused = events == null ? null : events.currentSelectedGameObject;
+            if (focused == null) return;
+            PassportButton button = _manager.buttons.FirstOrDefault(b => b.button.gameObject == focused);
+            CustomizationOption option = button == null ? null : ButtonOption(button);
+            // For the others there are no copies, and a click could take something off.
+            if (option == null || !Catalog.IsSupported((LayerType)option.type) || (LayerType)option.type == LayerType.Hat || Catalog.IsNone(option)) return;
+            _addCopy = true;
+            try { ExecuteEvents.Execute(focused, new BaseEventData(events), ExecuteEvents.submitHandler); } // With the usual animation and sound.
+            finally { _addCopy = false; }
         }
 
         private void Grab(LayerRig rig, Vector2 uv, PortraitScan.Pick? picked)
@@ -346,11 +431,11 @@ namespace PeakLayers
                 if (card == null) return;
                 // The middle stays where it is, so a drag just goes on.
                 Vector3 center = CenterOf(rig, card);
-                bool mirrored = _dragging ? _grabMirrored : IsMirroredNearest(rig, layer, center, uv);
+                bool mirrored = _dragging ? _grabMirrored : _steerMirrored ?? IsMirroredNearest(rig, layer, center, uv);
                 Placement.Spin(layer, center, mirrored ? -degrees : degrees);
             }
             LayerRig.RebuildFor(null);
-            _commitAt = Time.unscaledTime + RollCommitDelay;
+            _commitAt = Time.unscaledTime + CommitDelay;
         }
 
         /// <summary>The selected item's card (for a pair, the unmirrored one), or null if it is not drawn.</summary>

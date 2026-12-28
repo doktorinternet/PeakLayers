@@ -13,7 +13,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | Moving and turning your hat, one at a time | Works with mouse and keyboard |
 | Multiplayer sync | Implemented, not yet tested with several players |
 | Item list in the passport's own style | Works with mouse and keyboard |
-| Controller | Not tested; dragging and rotating need a mouse |
+| Controller | Implemented, not yet tried in the game |
 | Body placement, resizing | Not implemented |
 
 ## Install
@@ -55,6 +55,21 @@ eyes and eyes over mouths, except the few accessories that the game itself puts 
 You wear one hat at a time. Clicking another replaces it in the same place, and clicking the one you wear takes it off. Drag to
 tilt it and scroll to turn it. An outfit that comes with its own hat shows that one, in its normal position. Ghosts have no
 hats, as in the normal game.
+
+### With a controller
+
+Move between the passport's buttons and the list with the left stick or the d-pad, as in the normal game. The help at the top of
+the passport shows these controls when you use a controller.
+
+| Button | Result |
+|---|---|
+| A on an item | Add it, or remove it if you are wearing it |
+| Y on an item | Add another copy |
+| A on an item in the list | Select it |
+| A on the buttons below the list | Move the selected item up or down, reset it, or remove it |
+| Right stick | Move the selected item, also all the way round the head |
+| Left and right trigger | Rotate the selected item |
+| Left and right shoulder | Turn the head |
 
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
@@ -138,13 +153,28 @@ Alone:
 34. Hold an item without moving the mouse. The scout holds still, and goes on from the same pose on release, without a jump.
     It also moves again after closing the passport or changing tab during a drag. Other scouts, and your own, never pause.
 
+With a controller:
+
+35. Go from the passport's items to the list, its page arrows and its buttons, and back to the items and tabs. Everything can
+    be reached, and it shows where you are.
+36. Build a full look without touching the mouse: add items of every type, select them in the list, move, rotate, reorder, reset
+    and remove them, turn the head and add copies with Y. It comes back after a restart.
+37. The right stick moves items at a steady speed without moving between buttons. It goes on moving between buttons on the skin,
+    outfit and sash tabs. The left stick still works after letting go, and in other menus after closing the passport.
+38. Move a pair, a hat and an item on the back of the head. The eye in view follows the stick. The scout holds still meanwhile.
+39. Open the passport with the right trigger on the hat tab and keep holding it. The hat does not turn until you let go and press again.
+40. Move an item to the top with the Up button, remove the last item, and go through the list's pages. The focus goes to
+    the list when a button disappears, not to the passport's first item.
+41. Switch between controller and mouse while the passport is open. The help changes, with the right button pictures for your
+    controller, and its lines are evenly spaced.
+
 With a second player:
 
-35. Changes show up for the other player when you release the mouse.
-36. Join in both orders. Nobody loses their accessories.
-37. A player without the mod looks normal to you and sees only your top item.
-38. Use a cosmetic pack only one of you has. Only that item is skipped.
-39. Both wear 32 items. The frame rate stays acceptable.
+42. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
+43. Join in both orders. Nobody loses their accessories.
+44. A player without the mod looks normal to you and sees only your top item.
+45. Use a cosmetic pack only one of you has. Only that item is skipped.
+46. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 

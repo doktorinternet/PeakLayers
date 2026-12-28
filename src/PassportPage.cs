@@ -250,7 +250,7 @@ namespace PeakLayers
                     OnClick(Need(arrow.GetComponent<Button>(), "page button"), () =>
                     {
                         _page += step;
-                        ShowRows();
+                        KeepFocus(ShowRows);
                     });
                     number = Need(arrow.GetComponentInChildren<TextMeshProUGUI>(true), "page number");
                     return arrow;
@@ -347,7 +347,30 @@ namespace PeakLayers
 
         /// <param name="tab">The open tab's type, or null if it is not one for items.</param>
         /// <param name="selected">Index of the selected item, or -1. The list turns to its page.</param>
-        public void Refresh(LayerType? tab, int selected, bool hatForced)
+        /// <param name="pad">Explain the controls of a controller instead of mouse and keyboard.</param>
+        public void Refresh(LayerType? tab, int selected, bool hatForced, bool pad)
+        {
+            KeepFocus(() => ShowItems(selected));
+            if (pad) ShowPadHelp(tab, hatForced);
+            else ShowHelp(tab, hatForced);
+        }
+
+        /// <summary>
+        /// With a controller, one button always has the focus. If a change hides or disables it, the game would jump to the
+        /// passport's first item. Go to the selected item's row instead, where another press does no harm.
+        /// </summary>
+        private void KeepFocus(Action change)
+        {
+            GameObject focused = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
+            change();
+            if (focused == null || !focused.transform.IsChildOf(_root)) return;
+            if (focused.activeInHierarchy && focused.TryGetComponent(out Selectable button) && button.IsInteractable()) return;
+            List<Row> shown = _rows.FindAll(r => r.Button.gameObject.activeSelf);
+            Row row = shown.Find(r => r.Item == _selected) ?? shown.FirstOrDefault();
+            if (row != null) UIInputHandler.SetSelectedObject(row.Button.gameObject); // Only does something with a controller.
+        }
+
+        private void ShowItems(int selected)
         {
             _selected = selected;
             List<Layer> items = LocalLayers.Look?.Items ?? new List<Layer>();
@@ -361,7 +384,6 @@ namespace PeakLayers
             Enable(_down, selected >= 0 && ItemList.Neighbour(items, selected, false) >= 0);
             Enable(_reset, selected >= 0);
             Enable(_remove, selected >= 0);
-            ShowHelp(tab, hatForced);
             ShowRows();
         }
 
@@ -445,6 +467,34 @@ namespace PeakLayers
                 _helpRight.text = Accent("Drag") + " on the portrait to move an item\n"
                     + Accent("Scroll") + " on the portrait to rotate it\n" + turnHead;
             }
+        }
+
+        private void ShowPadHelp(LayerType? tab, bool hatForced)
+        {
+            _helpLeft.spriteAsset = _helpRight.spriteAsset = EditorPad.Sprites();
+            string turnHead = Accent(EditorPad.Shoulders) + " Turn the head";
+            string left, right;
+            if (tab == null)
+            {
+                left = Accent(EditorPad.A) + " an item in the list to edit it";
+                right = turnHead;
+            }
+            else if (tab == LayerType.Hat)
+            {
+                left = Accent(EditorPad.A) + " a hat to wear it or take it off"
+                    + (hatForced ? "\n" + Accent("Your outfit comes with its own hat") : "");
+                right = Accent(EditorPad.RightStick) + " Move the hat\n" + Accent(EditorPad.Triggers) + " Turn the hat\n" + turnHead;
+            }
+            else
+            {
+                left = Accent(EditorPad.A) + " an item to add or remove it\n"
+                    + Accent(EditorPad.Y) + " an item to add another copy\n"
+                    + (tab == LayerType.Eyes ? "Eyes come in pairs that mirror each other" : Accent(EditorPad.A) + " an item in the list to select it");
+                right = Accent(EditorPad.RightStick) + " Move the selected item\n" + Accent(EditorPad.Triggers) + " Rotate it\n" + turnHead;
+            }
+            // The pictures are taller than the text, and would push the lines apart.
+            _helpLeft.text = "<line-height=20>" + left;
+            _helpRight.text = "<line-height=20>" + right;
         }
 
         /// <summary>Makes words stand out by colour. Never use bold: the game's font is almost unreadable then.</summary>
