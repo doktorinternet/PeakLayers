@@ -84,6 +84,10 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - The head is a sphere, radius about 1.16 in `Face` units. Face cards are curved patches of radius 1.2 whose pivot is
   the head's centre, so placement is only a rotation. Scaling a card down sinks its edges into the head; resizing
   would need a generated mesh.
+- The head's mesh is coarse. Its corners in front reach 1.191 from the cards' pivot, while the flat facets of eye and mouth cards
+  dip to 1.180. Moved ones would show diamond-shaped holes, so they are drawn 1% larger (`Placement.CardLift`). Accessory cards
+  sit further out and do not need it.
+- Face cards do not write depth among each other; their render queue alone decides which is on top.
 - Game meshes are not CPU-readable. No mesh colliders or raycasts; use the sphere maths.
 - URP's GPU resident drawer is on. It notices changes to a `MeshRenderer` (hidden, moved, new material) once per frame, after
   everything has rendered. To change one between two renders in a frame, first set its `allowGPUDrivenRendering` to false.
@@ -131,6 +135,8 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - A pair is one `Layer` and one item of the budget, drawn as two cards. It stores the right eye (+X); the left one is
   `Placement.MirroredRotation`. The editor mirrors the cursor when the left one is held. A drag that starts on neither holds
   the one that looks nearest to the mouse.
+- The eye card also draws the blush of the cheek below it (`_BlushTex`, an oval in a darker skin colour; the third eye has none). Our
+  eyes have it taken off, and `LayerRig.DrawCheeks` shows it in its vanilla place instead, under all items.
 - The game moves pupils with `_EyePosition` in the card's own space (+x right, +y down). `Placement.Gaze` turns it back on
   rotated cards, so every eye looks the same way.
 - With a full budget the eyes are not imported and stay vanilla, since hiding them would leave the player without any.

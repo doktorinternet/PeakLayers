@@ -41,6 +41,7 @@ namespace PeakLayers
         };
 
         private static readonly int SkinColor = Shader.PropertyToID("_SkinColor");
+        private static readonly int BlushTex = Shader.PropertyToID("_BlushTex");
         private static readonly int Spin = Shader.PropertyToID("_Spin");
         private static readonly int EyePosition = Shader.PropertyToID("_EyePosition");
         private static readonly int UseTalkSprites = Shader.PropertyToID("_UseTalkSprites");
@@ -49,6 +50,8 @@ namespace PeakLayers
         private static readonly List<LayerRig> All = new List<LayerRig>();
 
         private readonly List<Card> _cards = new List<Card>();
+        // The blush on the cheeks, which the game draws with the eyes. Empty while the vanilla eyes are showing.
+        private readonly List<Card> _cheeks = new List<Card>();
         private readonly float?[] _faceState = new float?[FaceState.Length];
         private PhotonPlayer _owner;
         private Renderer _accessory;
@@ -182,10 +185,12 @@ namespace PeakLayers
             }
             if (!same)
             {
-                Clear();
+                Clear(_cards);
                 foreach (Wanted card in wanted) _cards.Add(CreateCard(card));
                 AssignDrawOrder();
             }
+
+            DrawCheeks(look != null && look.Edits(LayerType.Eyes));
 
             for (int i = 0; i < _cards.Count; i++)
             {
@@ -195,7 +200,8 @@ namespace PeakLayers
                 Transform t = card.Renderer.transform;
                 Transform vanilla = card.Base.transform;
                 t.localPosition = vanilla.localPosition;
-                t.localScale = vanilla.localScale;
+                // Accessories already sit further out.
+                t.localScale = vanilla.localScale * (card.Base == _accessory ? 1f : Placement.CardLift);
                 t.localRotation = (card.Mirrored ? Placement.MirroredRotation(layer) : Placement.Rotation(layer)) * vanilla.localRotation;
             }
             MirrorFaceState();
@@ -204,15 +210,48 @@ namespace PeakLayers
 
         private Card CreateCard(Wanted wanted)
         {
-            Renderer source = wanted.Base;
+            Card card = CloneCard(wanted.Base, wanted.Option.name);
+            card.Option = wanted.Option;
+            card.Mirrored = wanted.Mirrored;
+            if (card.Base != _thirdEye) card.Material.SetTexture(MainTex, wanted.Option.texture);
+            // The eye card also shows the blush of the cheek below it, which must not move with the eye. See DrawCheeks.
+            if (IsPairCard(card)) card.Material.SetTexture(BlushTex, null);
+            return card;
+        }
+
+        private static Card CloneCard(Renderer source, string name)
+        {
             Renderer clone = Instantiate(source.gameObject, source.transform.parent).GetComponent<Renderer>();
-            clone.name = "PeakLayers " + wanted.Option.name;
+            clone.name = "PeakLayers " + name;
             clone.forceRenderingOff = false;
             var material = new Material(source.sharedMaterial);
-            if (source != _thirdEye) material.SetTexture(MainTex, wanted.Option.texture);
             clone.sharedMaterial = material;
             clone.gameObject.SetActive(true);
-            return new Card { Option = wanted.Option, Renderer = clone, Material = material, Base = source, Mirrored = wanted.Mirrored };
+            return new Card { Renderer = clone, Material = material, Base = source };
+        }
+
+        /// <summary>
+        /// Hiding the vanilla eyes hides the blush on the cheeks too. This shows it again in its vanilla place, using
+        /// eye cards without an eye. They are not in <see cref="Cards"/>, so they cannot be picked or outlined.
+        /// </summary>
+        private void DrawCheeks(bool eyesHidden)
+        {
+            bool wanted = eyesHidden && _eye != null;
+            if (_cheeks.Count > 0 && !(wanted && _cheeks[0].Base == _eye && _cheeks.All(c => c.Renderer != null))) Clear(_cheeks);
+            if (!wanted) return;
+            if (_cheeks.Count == 0)
+            {
+                foreach (Renderer eye in new[] { _eye, _mirroredEye })
+                {
+                    Card cheek = CloneCard(eye, "Cheek");
+                    cheek.Material.SetTexture(MainTex, Texture2D.blackTexture); // Shows nothing: also transparent.
+                    cheek.Renderer.transform.localScale = eye.transform.localScale * Placement.CardLift;
+                    _cheeks.Add(cheek);
+                }
+            }
+            // Part of the skin, so under every item, including vanilla "under eye" accessories.
+            int lowest = _cards.Select(c => c.Material.renderQueue).DefaultIfEmpty(EyeQueue).Min();
+            foreach (Card cheek in _cheeks) cheek.Material.renderQueue = System.Math.Min(lowest, EyeQueue - 1) - 1;
         }
 
         /// <summary>
@@ -257,7 +296,7 @@ namespace PeakLayers
         /// </summary>
         private void MirrorFaceState()
         {
-            if (_cards.Count == 0 || _mouth == null) return;
+            if (_cards.Count + _cheeks.Count == 0 || _mouth == null) return;
             bool visible = _mouth.enabled;
             // The final cutscene switches the mouth's object off to show a screaming one instead. That is not the face
             // being hidden, so only our mouths make way for it.
@@ -269,20 +308,31 @@ namespace PeakLayers
             }
             foreach (Card card in _cards)
             {
-                if (card.Renderer == null) continue;
-                bool shown = visible && !(mouthReplaced && IsMouthCard(card));
-                card.Renderer.enabled = shown;
-                if (!shown) continue;
-
-                // The game may have swapped in its own instance, so always write to the current one.
+                if (!MirrorVisibility(card, visible && !(mouthReplaced && IsMouthCard(card)))) continue;
                 Material material = card.Renderer.sharedMaterial;
-                for (int i = 0; i < FaceState.Length; i++)
-                {
-                    if (_faceState[i].HasValue && material.HasProperty(FaceState[i])) material.SetFloat(FaceState[i], _faceState[i].Value);
-                }
                 if (IsMouthCard(card)) MirrorTalking(face, material);
                 else if (card.Base != _accessory) MirrorEye(card, material);
             }
+            foreach (Card cheek in _cheeks)
+            {
+                if (MirrorVisibility(cheek, visible)) cheek.Renderer.sharedMaterial.SetColor(SkinColor, cheek.Base.sharedMaterial.GetColor(SkinColor));
+            }
+        }
+
+        /// <summary>Shows or hides a card, and fades it like the face. False if there is nothing more to update.</summary>
+        private bool MirrorVisibility(Card card, bool shown)
+        {
+            if (card.Renderer == null) return false;
+            card.Renderer.enabled = shown;
+            if (!shown) return false;
+
+            // The game may have swapped in its own instance, so always write to the current one.
+            Material material = card.Renderer.sharedMaterial;
+            for (int i = 0; i < FaceState.Length; i++)
+            {
+                if (_faceState[i].HasValue && material.HasProperty(FaceState[i])) material.SetFloat(FaceState[i], _faceState[i].Value);
+            }
+            return true;
         }
 
         /// <summary>The game animates talking on the vanilla mouth: it switches to a sprite that depends on the volume.</summary>
@@ -315,9 +365,9 @@ namespace PeakLayers
             if (from.HasProperty(id) && to.HasProperty(id)) to.SetFloat(id, from.GetFloat(id));
         }
 
-        private void Clear()
+        private static void Clear(List<Card> cards)
         {
-            foreach (Card card in _cards)
+            foreach (Card card in cards)
             {
                 if (card.Renderer != null)
                 {
@@ -329,13 +379,14 @@ namespace PeakLayers
                 }
                 Destroy(card.Material);
             }
-            _cards.Clear();
+            cards.Clear();
         }
 
         private void OnDestroy()
         {
             All.Remove(this);
-            Clear();
+            Clear(_cards);
+            Clear(_cheeks);
         }
     }
 }

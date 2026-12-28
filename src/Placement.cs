@@ -13,6 +13,12 @@ namespace PeakLayers
         /// <summary>Radius of the vanilla face cards in Face units (the head itself is about 1.16).</summary>
         public const float CardRadius = 1.2f;
 
+        /// <summary>
+        /// How much larger moved eye and mouth cards are drawn. In front, the corners of the head's mesh reach as far out
+        /// as these flat-faceted cards do. Vanilla cards line up with them; moved ones would be pierced and show holes.
+        /// </summary>
+        public const float CardLift = 1.01f;
+
         /// <summary>Radius used for dragging hats, which stick out from the head.</summary>
         public const float HatRadius = 1.6f;
 
