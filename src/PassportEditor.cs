@@ -19,6 +19,8 @@ namespace PeakLayers
         private PassportManager _manager;
         private RawImage _portrait;
         private Quaternion _dummyRotation;
+        private bool _paused; // The scout's animation.
+        private float _idleSpeed; // What it was before.
         private PassportPage _page; // Null if the passport did not have the layout we know.
         private PortraitScan _scan; // Null if the portrait was not found.
         private bool _outlineFailed;
@@ -134,6 +136,12 @@ namespace PeakLayers
 
         private void Update()
         {
+            try { Edit(); }
+            finally { PauseScout(_dragging); } // Before this frame's animation, so the head stays where it was grabbed.
+        }
+
+        private void Edit()
+        {
             if (_manager.isOpen != _open || _manager.activeType != _tab) OnTabChanged();
             if (!_open || Layers == null) return;
 
@@ -207,6 +215,7 @@ namespace PeakLayers
         private void OnDisable()
         {
             FinishChange();
+            PauseScout(false);
             ResetHead();
         }
 
@@ -214,6 +223,16 @@ namespace PeakLayers
         {
             FinishReorder();
             if (_dragging || _commitAt >= 0f) CommitNow();
+        }
+
+        /// <summary>Holds the portrait's scout still. Its one animator moves all of it, and later goes on from the same pose.</summary>
+        private void PauseScout(bool pause)
+        {
+            if (pause == _paused || _manager == null || _manager.dummy == null || _manager.dummy.anim == null) return;
+            _paused = pause;
+            Animator animator = _manager.dummy.anim;
+            if (pause) _idleSpeed = animator.speed;
+            animator.speed = pause ? 0f : _idleSpeed;
         }
 
         private void ResetHead()

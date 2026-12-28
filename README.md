@@ -43,7 +43,7 @@ up or down among items of its type, reset its position, or remove it. You can al
 top of each group is drawn on top.
 
 The selected item moves and rotates the same way wherever the mouse is on the portrait. If it is on the far side of the head,
-dragging moves it as if you turned a globe: drag right and it comes into view from the left.
+dragging moves it as if you turned a globe: drag right and it comes into view from the left. The scout holds still while you drag.
 
 The selected item is outlined on the portrait, except the hat. Copies of an item are numbered in the order you added them.
 The controls are explained at the top of the passport.
@@ -135,14 +135,16 @@ Alone:
 32. Select a pair and drag from beside it. The eye nearest to the mouse follows.
 33. Turn the head so that the selected item is behind it, and drag. It comes round from the other side and then follows the mouse,
     without a jump. Turn the head during a drag too.
+34. Hold an item without moving the mouse. The scout holds still, and goes on from the same pose on release, without a jump.
+    It also moves again after closing the passport or changing tab during a drag. Other scouts, and your own, never pause.
 
 With a second player:
 
-34. Changes show up for the other player when you release the mouse.
-35. Join in both orders. Nobody loses their accessories.
-36. A player without the mod looks normal to you and sees only your top item.
-37. Use a cosmetic pack only one of you has. Only that item is skipped.
-38. Both wear 32 items. The frame rate stays acceptable.
+35. Changes show up for the other player when you release the mouse.
+36. Join in both orders. Nobody loses their accessories.
+37. A player without the mod looks normal to you and sees only your top item.
+38. Use a cosmetic pack only one of you has. Only that item is skipped.
+39. Both wear 32 items. The frame rate stays acceptable.
 
 ## License
 
