@@ -12,9 +12,6 @@ namespace PeakLayers
     {
         private const float RollPerNotch = 5f;
         private const float RollCommitDelay = 0.4f;
-        private const int PickSize = 256;
-        private const int PickRadius = 3;
-        private const int PickThreshold = 12;
 
         private static readonly AccessTools.FieldRef<PassportButton, CustomizationOption> ButtonOption =
             AccessTools.FieldRefAccess<PassportButton, CustomizationOption>("currentOption");
@@ -23,6 +20,9 @@ namespace PeakLayers
         private RawImage _portrait;
         private Quaternion _dummyRotation;
         private PassportPage _page; // Null if the passport did not have the layout we know.
+        private PortraitScan _scan; // Null if the portrait was not found.
+        private bool _outlineFailed;
+        private LayerType? _reordering; // The type being reordered by dragging in the list.
         private bool _refresh; // The page shows something old.
         private bool _open;
         private Customization.Type _tab;
@@ -44,6 +44,7 @@ namespace PeakLayers
             _portrait = _manager.uiObject.GetComponentsInChildren<RawImage>(true)
                 .FirstOrDefault(image => image.texture != null && image.texture == _manager.dummyCamera.targetTexture);
             if (_portrait == null) Plugin.Log.LogError("Passport portrait not found; items can be stacked but not dragged");
+            else _scan = new PortraitScan(_manager.dummyCamera, _portrait);
             // Now, while the buttons to clone are still untouched by any animation.
             Plugin.Guard("add the item list to the passport", () => _page = new PassportPage(_manager, this));
         }
@@ -80,7 +81,7 @@ namespace PeakLayers
             }
             else if (Layers.Count < Layer.Budget)
             {
-                Layers.Add(new Layer(option.name) { Type = type });
+                LocalLayers.Look.Add(new Layer(option.name) { Type = type });
                 _selected = Layers.Count - 1;
             }
             else
@@ -136,6 +137,34 @@ namespace PeakLayers
             if (_page != null) UpdatePage();
         }
 
+        // After the game's animations.
+        private void LateUpdate()
+        {
+            if (!_open)
+            {
+                _scan?.ShowOutline(null, -1, false);
+                return;
+            }
+            _page?.StopWobble();
+            if (_scan == null || _outlineFailed) return;
+            try
+            {
+                // There is only one hat, so that needs no telling apart.
+                bool outlined = HasSelection() && Layers[_selected].Type != LayerType.Hat;
+                bool turning = Mouse.current != null && Mouse.current.rightButton.isPressed;
+                _scan.ShowOutline(PreviewRig(), outlined ? _selected : -1, _dragging || turning || _commitAt >= 0f);
+            }
+            catch (System.Exception e)
+            {
+                // Would fail again every frame, and everything else works without it.
+                Plugin.Log.LogError("Stopped outlining the selected item: " + e);
+                _outlineFailed = true;
+                _scan.ShowOutline(null, -1, false);
+            }
+        }
+
+        private void OnDestroy() { _scan?.Destroy(); }
+
         private void OnTabChanged()
         {
             FinishChange();
@@ -179,6 +208,7 @@ namespace PeakLayers
 
         private void FinishChange()
         {
+            FinishReorder();
             if (_dragging || _commitAt >= 0f) CommitNow();
         }
 
@@ -203,7 +233,7 @@ namespace PeakLayers
             {
                 // Coming from the outfit or sash tab, the camera now starts moving in. Dragging has to wait for that.
                 bool canDrag = Tab != null;
-                Pick? picked = PickItem(rig, uv);
+                PortraitScan.Pick? picked = _scan.PickItem(rig, uv, Layers.FindLastIndex(layer => layer.Type == LayerType.Hat));
                 if (picked != null) Select(picked.Value.Item);
                 if (canDrag && HasSelection()) Grab(rig, uv, picked);
             }
@@ -217,7 +247,7 @@ namespace PeakLayers
             if (overPortrait && scroll != 0f && HasSelection()) Turn(rig, uv, Mathf.Sign(scroll) * RollPerNotch);
         }
 
-        private void Grab(LayerRig rig, Vector2 uv, Pick? picked)
+        private void Grab(LayerRig rig, Vector2 uv, PortraitScan.Pick? picked)
         {
             Layer layer = Layers[_selected];
             if (layer.Type == LayerType.Hat)
@@ -306,79 +336,6 @@ namespace PeakLayers
                 card.localPosition, radius * card.localScale.x, out _);
         }
 
-        /// <summary>An item found on the portrait.</summary>
-        private struct Pick
-        {
-            public int Item;
-            public bool Mirrored; // It was the mirrored half of a pair.
-        }
-
-        /// <summary>
-        /// Finds the topmost item at a point, or null, by rendering the preview with one item at a time and looking for a
-        /// changed pixel. Slower than maths, but correct for any texture and only done on a click. The hat stays on while
-        /// looking for cards, so those that it covers are not found.
-        /// </summary>
-        private Pick? PickItem(LayerRig rig, Vector2 uv)
-        {
-            List<LayerRig.Card> candidates = rig.Cards.OrderByDescending(c => c.Material.renderQueue).ToList();
-            Renderer hat = rig.OwnHat;
-            int hatItem = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
-            if (hatItem < 0) hat = null;
-            if (candidates.Count == 0 && hat == null) return null;
-            Camera camera = _manager.dummyCamera;
-            RenderTexture shown = camera.targetTexture;
-            RenderTexture previous = RenderTexture.active;
-            RenderTexture target = RenderTexture.GetTemporary(PickSize, PickSize, 24, RenderTextureFormat.ARGB32);
-            const int size = PickRadius * 2 + 1;
-            var pixels = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            int x = Mathf.Clamp((int)(uv.x * PickSize) - PickRadius, 0, PickSize - size);
-            int y = Mathf.Clamp((int)(uv.y * PickSize) - PickRadius, 0, PickSize - size);
-
-            Color32[] Snapshot()
-            {
-                camera.Render();
-                RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(x, y, size, size), 0, 0, false);
-                return pixels.GetPixels32();
-            }
-
-            bool Differ(Color32[] a, Color32[] b)
-            {
-                for (int i = 0; i < a.Length; i++)
-                {
-                    int change = Mathf.Abs(a[i].r - b[i].r) + Mathf.Abs(a[i].g - b[i].g) + Mathf.Abs(a[i].b - b[i].b);
-                    if (change > PickThreshold) return true;
-                }
-                return false;
-            }
-
-            try
-            {
-                camera.targetTexture = target;
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = true;
-                Color32[] bare = Snapshot();
-                foreach (LayerRig.Card card in candidates)
-                {
-                    card.Renderer.forceRenderingOff = false;
-                    Color32[] worn = Snapshot();
-                    card.Renderer.forceRenderingOff = true;
-                    if (Differ(worn, bare)) return new Pick { Item = card.LayerIndex, Mirrored = card.Mirrored };
-                }
-                if (hat == null) return null;
-                hat.forceRenderingOff = true;
-                return Differ(Snapshot(), bare) ? new Pick { Item = hatItem } : (Pick?)null;
-            }
-            finally
-            {
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = false;
-                if (hat != null) hat.forceRenderingOff = false;
-                camera.targetTexture = shown;
-                RenderTexture.active = previous;
-                RenderTexture.ReleaseTemporary(target);
-                Destroy(pixels);
-            }
-        }
-
         // ---- The list, and selecting from the portrait ----
 
         /// <summary>Also opens the item's tab.</summary>
@@ -398,9 +355,25 @@ namespace PeakLayers
         {
             int other = ItemList.Neighbour(Layers, item, up);
             if (other < 0) return;
-            (Layers[item], Layers[other]) = (Layers[other], Layers[item]);
-            _selected = other;
+            _selected = ItemList.MoveTo(Layers, item, other);
             ApplyListChange(Layers[other].Type);
+        }
+
+        /// <summary>One step of dragging an item through the list. Shows it, but saves and sends nothing yet.</summary>
+        public void Reorder(int item, int target)
+        {
+            _selected = ItemList.MoveTo(Layers, item, target);
+            _reordering = Layers[_selected].Type;
+            _refresh = true;
+            LayerRig.RebuildFor(null);
+        }
+
+        public void FinishReorder()
+        {
+            if (_reordering == null) return;
+            LayerType type = _reordering.Value;
+            _reordering = null; // First, since this ends up here again.
+            ApplyListChange(type);
         }
 
         public void ResetPlacement(int item)

@@ -35,6 +35,37 @@ namespace PeakLayers
             return -1;
         }
 
+        /// <summary>Moves an item to the place of another of its type. Those in between shift by one. Returns its new index.</summary>
+        public static int MoveTo(List<Layer> items, int index, int target)
+        {
+            if (items[index].Type != items[target].Type) return index;
+            while (index != target)
+            {
+                int next = Neighbour(items, index, target > index);
+                (items[index], items[next]) = (items[next], items[index]);
+                index = next;
+            }
+            return index;
+        }
+
+        /// <summary>
+        /// Tells copies of one item apart: 1 for the one added first, and so on. 0 if there is only one. Follows the item
+        /// when it is moved.
+        /// </summary>
+        public static int Number(IReadOnlyList<Layer> items, int index)
+        {
+            Layer item = items[index];
+            int copies = 0;
+            int earlier = 0;
+            foreach (Layer other in items)
+            {
+                if (other.Type != item.Type || other.Item != item.Item) continue;
+                copies++;
+                if (other.Added < item.Added) earlier++;
+            }
+            return copies > 1 ? earlier + 1 : 0;
+        }
+
         /// <summary>Removes an item. Returns the index of the one to select next, of the same type, or -1.</summary>
         public static int Remove(List<Layer> items, int index)
         {

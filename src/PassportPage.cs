@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.UI.ProceduralImage;
 using Object = UnityEngine.Object;
@@ -10,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace PeakLayers
 {
     /// <summary>
-    /// The list of worn items on a page of its own left of the passport, and help on the passport's empty top strip.
+    /// The list of worn items on a page of its own left of the passport, and help on another one to the right.
     /// Everything is cloned from the passport, so it brings the game's font, hover animation and sounds along. Throws if
     /// the passport is not built as expected.
     /// </summary>
@@ -21,6 +22,8 @@ namespace PeakLayers
         {
             void Select(int item);
             void Move(int item, bool up);
+            void Reorder(int item, int target);
+            void FinishReorder();
             void ResetPlacement(int item);
             void Remove(int item);
         }
@@ -29,11 +32,46 @@ namespace PeakLayers
         {
             public int Item;
             public Button Button;
+            public RectTransform Box;
             public RawImage Icon;
             public RawImage Unknown;
             public Image Border;
             public Material EyeMaterial;
             public TextMeshProUGUI Name;
+        }
+
+        /// <summary>Lets a row be dragged to another place in its group. A click still selects it.</summary>
+        private sealed class RowDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+        {
+            private PassportPage _page;
+            private Row _row;
+            private bool _active;
+
+            public void Init(PassportPage page, Row row)
+            {
+                _page = page;
+                _row = row;
+            }
+
+            public void OnBeginDrag(PointerEventData data)
+            {
+                if (data.button != PointerEventData.InputButton.Left) return;
+                _active = true;
+                data.eligibleForClick = false;
+                Plugin.Guard("drag a list item", () => _page.BeginRowDrag(_row));
+            }
+
+            public void OnDrag(PointerEventData data)
+            {
+                if (_active) Plugin.Guard("drag a list item", () => _page.DragRow(data));
+            }
+
+            public void OnEndDrag(PointerEventData data)
+            {
+                if (!_active) return;
+                _active = false;
+                Plugin.Guard("drag a list item", _page._actions.FinishReorder);
+            }
         }
 
         private sealed class TextButton
@@ -43,17 +81,21 @@ namespace PeakLayers
         }
 
         // In canvas units: the passport's canvas is always 720 high.
-        private const float Width = 235f;
+        private const float Width = 240f;
+        private const float HelpWidth = 220f;
         private const float Edge = 15f; // The blue cover showing around the paper.
-        private const float Gap = 8f; // Around the page.
-        private const float Padding = 10f;
+        private const float Gap = 7f; // Around each page.
+        private const float DotsMargin = 10f; // The dotted area within the paper, as on the passport.
+        private const float Padding = 20f; // So the contents keep a margin within the dotted area.
         private const float RowHeight = 27f;
         private const float RowPitch = 29f;
-        private const float HeadingHeight = 19f;
+        private const float HeadingHeight = 24f;
+        private const float HeadingGap = 5f; // Part of the above. Rows rise into it when hovered.
         private const float TitleHeight = 26f;
         private const float ActionHeight = 26f;
         private const float ArrowsHeight = 30f;
         private const float MinScale = 0.5f;
+        private const float MinHelpScale = 0.65f; // Without room for this, there is only the list.
 
         // The passport button's hover animation keeps setting its box to about this size.
         private const float AnimatedBox = 60f;
@@ -71,8 +113,8 @@ namespace PeakLayers
         private readonly RectTransform _root;
         private readonly float _rowsHeight;
         private readonly TextMeshProUGUI _count;
-        private readonly TextMeshProUGUI _helpLeft;
-        private readonly TextMeshProUGUI _helpRight;
+        private readonly RectTransform _helpRoot;
+        private readonly TextMeshProUGUI _help;
         private readonly TextButton _up;
         private readonly TextButton _down;
         private readonly TextButton _reset;
@@ -103,25 +145,9 @@ namespace PeakLayers
                 _passportX = _passport.anchoredPosition.x;
                 _passportHalfWidth = cover.rect.width / 2f;
 
-                var root = new GameObject("PeakLayers page", typeof(RectTransform)) { layer = _passport.gameObject.layer };
-                _created.Add(root);
-                _root = (RectTransform)root.transform;
-                _root.SetParent(_passport, false);
                 float height = paper.rect.height;
-                _root.pivot = new Vector2(1f, 0.5f);
-                _root.sizeDelta = new Vector2(Width, height);
-                _root.anchoredPosition = new Vector2(0f, paper.anchoredPosition.y + (0.5f - paper.pivot.y) * height);
-
-                Stretch(Object.Instantiate(cover, _root), Edge);
-                RectTransform sheet = Object.Instantiate(topStrip, _root);
-                Stretch(sheet, 0f);
-                sheet.GetComponent<Image>().color = paperColor;
-                FreeModifier corners = sheet.GetComponent<FreeModifier>();
-                if (corners != null) corners.Radius = Vector4.one * 12f;
-                foreach (Transform child in sheet.Cast<Transform>().ToArray())
-                {
-                    if (!child.name.StartsWith("Dots")) Object.DestroyImmediate(child.gameObject);
-                }
+                float middle = paper.anchoredPosition.y + (0.5f - paper.pivot.y) * height;
+                _root = CreateSheet("PeakLayers page", new Vector2(1f, 0.5f), new Vector2(Width, height), middle);
 
                 float inner = Width - 2f * Padding;
                 Text(_root, "Worn items", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Left);
@@ -133,7 +159,7 @@ namespace PeakLayers
                 _rowsHeight = arrowsTop - rowsTop;
                 // As many as could ever fit, so scrolling through pages creates nothing.
                 for (float y = HeadingHeight; y + RowPitch <= _rowsHeight; y += RowPitch) _rows.Add(CreateRow(inner));
-                for (int i = 0; i < _rows.Count; i++) _headings.Add(Text(_root, "", 13f, Padding, 0f, inner, HeadingHeight, TextAlignmentOptions.BottomLeft));
+                for (int i = 0; i < _rows.Count; i++) _headings.Add(Text(_root, "", 13f, Padding, 0f, inner, HeadingHeight - HeadingGap, TextAlignmentOptions.BottomLeft));
 
                 const float between = 4f;
                 float each = (inner - 3f * between) / 4f;
@@ -157,8 +183,8 @@ namespace PeakLayers
                     return created;
                 }
 
-                _previous = CreateArrow(manager.buttonPrev, -1, 50f, out _previousNumber);
-                _next = CreateArrow(manager.buttonNext, 1, Width - 50f, out _nextNumber);
+                _previous = CreateArrow(manager.buttonPrev, -1, 60f, out _previousNumber);
+                _next = CreateArrow(manager.buttonNext, 1, Width - 60f, out _nextNumber);
 
                 GameObject CreateArrow(GameObject source, int step, float x, out TextMeshProUGUI number)
                 {
@@ -179,14 +205,40 @@ namespace PeakLayers
                     return arrow;
                 }
 
-                // Only the lowest part of the strip is on screen, at any resolution.
-                const float margin = 22f, helpHeight = 62f;
-                float helpTop = topStrip.rect.height - 14f - helpHeight;
-                float half = topStrip.rect.width / 2f - margin;
-                _helpLeft = Text(topStrip, "", 14f, margin, helpTop, half, helpHeight, TextAlignmentOptions.TopLeft);
-                _helpRight = Text(topStrip, "", 14f, margin + half, helpTop, half, helpHeight, TextAlignmentOptions.TopLeft);
-                _created.Add(_helpLeft.gameObject);
-                _created.Add(_helpRight.gameObject);
+                // Its height follows from the text, down from the same top edge as the passport's.
+                _helpRoot = CreateSheet("PeakLayers help", new Vector2(0f, 1f), new Vector2(HelpWidth, height), middle + height / 2f);
+                float helpInner = HelpWidth - 2f * Padding;
+                Text(_helpRoot, "Controls", 17f, Padding, Padding, helpInner, TitleHeight, TextAlignmentOptions.Left);
+                _help = Text(_helpRoot, "", 13.5f, Padding, Padding + TitleHeight + 4f, helpInner, 0f, TextAlignmentOptions.TopLeft);
+                _help.textWrappingMode = TextWrappingModes.Normal;
+                _help.overflowMode = TextOverflowModes.Overflow;
+                _help.richText = true;
+                _help.paragraphSpacing = 35f;
+
+                // A blank page in the style of the passport.
+                RectTransform CreateSheet(string name, Vector2 pivot, Vector2 size, float y)
+                {
+                    var sheetRoot = new GameObject(name, typeof(RectTransform)) { layer = _passport.gameObject.layer };
+                    _created.Add(sheetRoot);
+                    var rect = (RectTransform)sheetRoot.transform;
+                    rect.SetParent(_passport, false);
+                    rect.pivot = pivot;
+                    rect.sizeDelta = size;
+                    rect.anchoredPosition = new Vector2(0f, y);
+
+                    Stretch(Object.Instantiate(cover, rect), Edge);
+                    RectTransform sheet = Object.Instantiate(topStrip, rect);
+                    Stretch(sheet, 0f);
+                    sheet.GetComponent<Image>().color = paperColor;
+                    FreeModifier corners = sheet.GetComponent<FreeModifier>();
+                    if (corners != null) corners.Radius = Vector4.one * 12f;
+                    foreach (RectTransform child in sheet.Cast<RectTransform>().ToArray())
+                    {
+                        if (child.name.StartsWith("Dots")) Stretch(child, -DotsMargin);
+                        else Object.DestroyImmediate(child.gameObject);
+                    }
+                    return rect;
+                }
             }
             catch
             {
@@ -206,21 +258,27 @@ namespace PeakLayers
         }
 
         /// <summary>
-        /// Makes room for the page. On screens narrower than 16:9 the passport moves aside, and on very narrow ones the
-        /// page shrinks as well.
+        /// Makes room for the pages. Where there is too little beside the passport, it moves aside and the pages shrink. On
+        /// screens as narrow as 4:3 there is no help page.
         /// </summary>
         public void Fit()
         {
             float width = _canvas.rect.width;
             if (width == _fittedWidth) return;
             _fittedWidth = width;
-            float needed = Width + 2f * Edge + 2f * Gap;
+            const float around = 2f * Edge + 2f * Gap;
+            const float list = Width + around;
+            const float both = list + HelpWidth + around;
             float free = width - 2f * _passportHalfWidth; // Left and right together.
-            float scale = Mathf.Clamp(free / needed, MinScale, 1f);
-            float shift = Mathf.Max(0f, needed * scale - free / 2f);
+            bool help = free / both >= MinHelpScale;
+            float scale = Mathf.Clamp(free / (help ? both : list), MinScale, 1f);
+            float shift = Mathf.Max(0f, list * scale - free / 2f); // The list is the wider page.
             _passport.anchoredPosition = new Vector2(_passportX + shift, _passport.anchoredPosition.y);
-            _root.localScale = new Vector3(scale, scale, 1f);
-            _root.anchoredPosition = new Vector2(-_passportHalfWidth - (Gap + Edge) * scale, _root.anchoredPosition.y);
+            float beside = _passportHalfWidth + (Gap + Edge) * scale;
+            _root.localScale = _helpRoot.localScale = new Vector3(scale, scale, 1f);
+            _root.anchoredPosition = new Vector2(-beside, _root.anchoredPosition.y);
+            _helpRoot.anchoredPosition = new Vector2(beside, _helpRoot.anchoredPosition.y);
+            _helpRoot.gameObject.SetActive(help);
         }
 
         /// <param name="tab">The open tab's type, or null if it is not one for items.</param>
@@ -287,7 +345,8 @@ namespace PeakLayers
         {
             row.Item = item;
             CustomizationOption option = Catalog.Find(layer);
-            row.Name.text = option != null ? Label(layer.Item) : Label(layer.Item) + " (missing)";
+            int number = ItemList.Number(LocalLayers.Look.Items, item);
+            row.Name.text = Label(layer.Item) + (number > 0 ? " " + number : "") + (option != null ? "" : " (missing)");
             row.Unknown.gameObject.SetActive(option == null);
             row.Icon.gameObject.SetActive(option != null);
             if (option != null)
@@ -301,23 +360,73 @@ namespace PeakLayers
 
         private void ShowHelp(LayerType? tab, bool hatForced)
         {
+            const string turnHead = "<b>Right-drag</b> the portrait to turn the head";
+            const string reorder = "<b>Drag</b> in the list to change which item is on top";
+            var lines = new List<string>();
             if (tab == null)
             {
-                _helpLeft.text = "Click an item in the list or on the portrait to edit it";
-                _helpRight.text = "Right-drag on the portrait: turn the head";
+                lines.Add("<b>Click</b> an item in the list or on the portrait to edit it");
+                lines.Add(turnHead);
+                lines.Add(reorder);
             }
             else if (tab == LayerType.Hat)
             {
-                _helpLeft.text = "Click a hat: wear it, or take it off\nOnly one hat at a time"
-                    + (hatForced ? "\n<b>Your outfit comes with its own hat</b>" : "");
-                _helpRight.text = "Drag on the portrait: move the hat\nScroll on the portrait: turn the hat\nRight-drag on the portrait: turn the head";
+                if (hatForced) lines.Add("<b>Your outfit comes with its own hat</b>");
+                lines.Add("<b>Click</b> a hat to wear it or take it off");
+                lines.Add("<b>Drag</b> on the portrait to move the hat");
+                lines.Add("<b>Scroll</b> on the portrait to turn the hat");
+                lines.Add(turnHead);
             }
             else
             {
-                _helpLeft.text = "Click an item: add or remove it\nShift+click an item: add another copy"
-                    + (tab == LayerType.Eyes ? "\nEyes come in pairs that mirror each other" : "");
-                _helpRight.text = "Drag on the portrait: move an item\nScroll on the portrait: rotate the selected item\nRight-drag on the portrait: turn the head";
+                lines.Add("<b>Click</b> an item to add or remove it");
+                lines.Add("<b>Shift+click</b> an item to add another copy");
+                lines.Add("<b>Drag</b> on the portrait to move an item");
+                lines.Add("<b>Scroll</b> on the portrait to rotate the selected item");
+                lines.Add(turnHead);
+                lines.Add(reorder);
+                if (tab == LayerType.Eyes) lines.Add("Eyes come in pairs that mirror each other");
             }
+            _help.text = string.Join("\n", lines);
+            float width = HelpWidth - 2f * Padding;
+            float height = _help.GetPreferredValues(_help.text, width, 10000f).y;
+            _help.rectTransform.sizeDelta = new Vector2(width, height);
+            _helpRoot.sizeDelta = new Vector2(HelpWidth, height + TitleHeight + 4f + 2f * Padding);
+        }
+
+        /// <summary>Rows are too wide for the tilting that the buttons' animation does. Call after animations have run.</summary>
+        public void StopWobble()
+        {
+            foreach (Row row in _rows) row.Box.localRotation = new Quaternion(0f, 0f, 0f, 1f);
+        }
+
+        private void BeginRowDrag(Row row)
+        {
+            _actions.Select(row.Item);
+            _selected = row.Item; // Dragging goes on before the next refresh.
+        }
+
+        private void DragRow(PointerEventData data)
+        {
+            List<Layer> items = LocalLayers.Look.Items;
+            if (_selected < 0 || _selected >= items.Count) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_root, data.position, data.pressEventCamera, out Vector2 point)) return;
+            // The nearest place it can go, so leaving its group takes it to the end of that.
+            Row nearest = null;
+            float best = float.MaxValue;
+            foreach (Row row in _rows)
+            {
+                if (!row.Button.gameObject.activeSelf || row.Item >= items.Count || items[row.Item].Type != items[_selected].Type) continue;
+                float distance = Mathf.Abs(row.Button.transform.localPosition.y - point.y);
+                if (distance >= best) continue;
+                best = distance;
+                nearest = row;
+            }
+            if (nearest == null || nearest.Item == _selected) return;
+            _actions.Reorder(_selected, nearest.Item);
+            _selected = nearest.Item;
+            // Raises the row it is now in, instead of the one where the drag began.
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(nearest.Button.gameObject);
         }
 
         private static string Title(LayerType type)
@@ -353,6 +462,8 @@ namespace PeakLayers
                 rect.anchoredPosition = new Vector2(8f, 0f);
             }
             row.Button = button.button;
+            row.Box = Child(button.transform, "Box");
+            button.gameObject.AddComponent<RowDrag>().Init(this, row);
             row.Icon = button.icon;
             row.Unknown = button.lockedIcon;
             row.Border = button.border;
@@ -445,7 +556,7 @@ namespace PeakLayers
         private void Enable(TextButton button, bool enabled)
         {
             button.Button.interactable = enabled;
-            button.Text.color = enabled ? _textColor : new Color(_textColor.r, _textColor.g, _textColor.b, 0.35f);
+            button.Text.color = enabled ? _textColor : new Color(_textColor.r, _textColor.g, _textColor.b, 0.7f);
         }
 
         private static void Stretch(RectTransform rect, float beyond)

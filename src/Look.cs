@@ -27,11 +27,21 @@ namespace PeakLayers
         public Look(IEnumerable<Layer> items, IEnumerable<LayerType> edited)
         {
             Items = Layer.Sanitize(items);
+            // Items without a number, from older files and other players, count as added last and in list order.
+            int added = 0;
+            foreach (Layer layer in Items.OrderBy(l => l.Added > 0 ? l.Added : int.MaxValue).ToList()) layer.Added = ++added;
             _edited = new HashSet<LayerType>(edited);
             _edited.UnionWith(Items.Select(layer => layer.Type));
         }
 
         public bool Edits(LayerType type) { return _edited.Contains(type); }
+
+        /// <summary>Wears a new item, on top of the others.</summary>
+        public void Add(Layer layer)
+        {
+            layer.Added = Items.Count == 0 ? 1 : Items.Max(l => l.Added) + 1;
+            Items.Add(layer);
+        }
 
         /// <summary>
         /// First edit of a type: take over what the player already wears. Null means they wear none. Returns false if
@@ -41,7 +51,7 @@ namespace PeakLayers
         {
             if (Edits(type) || (wornItem != null && Items.Count >= Layer.Budget)) return false;
             _edited.Add(type);
-            if (wornItem != null) Items.Add(new Layer(wornItem) { Type = type });
+            if (wornItem != null) Add(new Layer(wornItem) { Type = type });
             return true;
         }
 

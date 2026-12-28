@@ -242,9 +242,47 @@ for (int n = 0; n < 50000; n++)
     var pages = ItemList.Pages(items, rows, 90, 20, 10);
     Check(pages.Count == 2 && Names(pages[0]) == "h a3 a2" && Names(pages[1]) == "a1 e m", "pages leave room for headings, also repeated ones");
     Check(ItemList.Pages(items, rows, 1, 20, 10).All(p => p.Count == 1) && ItemList.Pages(items, new List<int>(), 100, 20, 10).Single().Count == 0, "pages are never empty, except the only one");
+    var moved = items.ToList();
+    Check(ItemList.MoveTo(moved, 1, 6) == 6 && string.Join(" ", moved.Select(l => l.Item)) == "m a2 e ? a3 h a1", "dragging up shifts those in between and leaves other types in place");
+    Check(ItemList.MoveTo(moved, 6, 1) == 1 && moved.SequenceEqual(items), "dragging back down restores the order");
+    Check(ItemList.MoveTo(moved, 1, 2) == 1 && moved.SequenceEqual(items), "items cannot be dragged into another type");
     Check(ItemList.Remove(items, 4) == 1 && Names(ItemList.Rows(items)) == "h a3 a1 e m", "removing selects the item below");
     Check(ItemList.Remove(items, 1) == 4 && items[4].Item == "a3", "removing the lowest selects the one above, at its new index");
     Check(ItemList.Remove(items, 4) == -1, "removing the last of a type selects nothing");
+}
+
+// Numbers of copies.
+{
+    var look = new Look();
+    for (int i = 0; i < 3; i++) look.Add(new("Triangle") { Type = LayerType.Mouth, Yaw = i });
+    look.Add(new("Cat") { Type = LayerType.Mouth }); look.Add(new("Triangle") { Type = LayerType.Eyes });
+    string Numbers(Look l) => string.Join(" ", l.Items.Select((item, i) => item.Yaw + ":" + ItemList.Number(l.Items, i)));
+    Check(Numbers(look) == "0:1 1:2 2:3 0:0 0:0", "copies are numbered as added, single items are not");
+    ItemList.MoveTo(look.Items, 0, 2);
+    Check(Numbers(look) == "1:2 2:3 0:1 0:0 0:0", "numbers follow items when reordered");
+    Check(Numbers(new Look(look.Items, look.Edited)) == Numbers(look), "numbers survive being copied");
+    string path = Path.GetTempFileName(); LayerFile.Save(path, look);
+    Check(Numbers(LayerFile.Load(path, _ => { })) == Numbers(look), "numbers survive saving"); File.Delete(path);
+    var untouched = look.Items.ToList(); foreach (var l in untouched) l.Added = 0;
+    Check(Numbers(new Look(untouched, look.Edited)) == "1:1 2:2 0:3 0:0 0:0", "older saves are numbered in list order");
+    byte[] before = LayerCodec.Encode(look); look.Items[0].Added = 7;
+    Check(before.SequenceEqual(LayerCodec.Encode(look)), "numbers are not sent");
+    look = new Look(look.Items, look.Edited); look.Items.RemoveAt(1); look.Add(new("Triangle") { Type = LayerType.Mouth, Yaw = 9 });
+    Check(look.Items.Last().Added > look.Items.SkipLast(1).Max(l => l.Added), "a new copy always comes last");
+}
+
+// Outline.
+{
+    const int size = 32; var outline = new Outline(size); var shape = new bool[size * size]; var image = new Color32[size * size];
+    Check(!outline.Draw(shape, image) && image.All(c => c.a == 0), "no shape, no outline");
+    for (int y = 10; y < 20; y++) for (int x = 10; x < 20; x++) shape[y * size + x] = x < 13 || x > 16 || y < 13 || y > 16;
+    Check(outline.Draw(shape, image), "a shape is found");
+    Color32 At(int x, int y) => image[y * size + x];
+    Check(At(9, 15).a == 255 && At(9, 15).r == 255 && At(20, 15).r == 255 && At(15, 9).r == 255 && At(15, 20).r == 255, "white on all sides");
+    Check(At(7, 15).r < 100 && At(7, 15).a > 0 && At(4, 15).a == 0, "then a dark rim, then nothing");
+    Check(At(11, 15).a == 0 && At(14, 14).a == 0, "the shape and its holes stay free");
+    for (int i = 0; i < size; i++) shape[i] = shape[i * size] = true;
+    Check(outline.Draw(shape, image), "shapes may touch the edge of the image");
 }
 
 // Save file.
