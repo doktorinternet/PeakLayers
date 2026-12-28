@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace PeakLayers
 {
-    /// <summary>Editing on the passport's accessory and eyes tabs: drag items on the portrait, manage them in a small list.</summary>
+    /// <summary>Editing on the passport's accessory, eyes and mouth tabs: drag items on the portrait, manage them in a small list.</summary>
     internal sealed class PassportEditor : MonoBehaviour
     {
         private const float RollPerNotch = 5f;
@@ -316,7 +316,17 @@ namespace PeakLayers
             if (_editing == null || Layers == null) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(GuiScale, GuiScale, 1f));
             _window.height = 0f; // Let it shrink again when items are removed.
-            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"{(_editing == LayerType.Eyes ? "Eyes" : "Accessories")} (all items: {Layers.Count}/{Layer.Budget})");
+            _window = GUILayout.Window(0x5045414B, _window, DrawWindow, $"{Title(_editing.Value)} (all items: {Layers.Count}/{Layer.Budget})");
+        }
+
+        private static string Title(LayerType type)
+        {
+            switch (type)
+            {
+                case LayerType.Eyes: return "Eyes";
+                case LayerType.Mouth: return "Mouths";
+                default: return "Accessories";
+            }
         }
 
         private void DrawWindow(int id)
@@ -368,7 +378,7 @@ namespace PeakLayers
 
         private static string Label(string item)
         {
-            string prefix = new[] { "Accessory_", "Eye_" }.FirstOrDefault(p => item.StartsWith(p)) ?? "";
+            string prefix = new[] { "Accessory_", "Eye_", "Mouth_" }.FirstOrDefault(p => item.StartsWith(p)) ?? "";
             return item.Substring(prefix.Length).Replace('_', ' ');
         }
 
@@ -384,6 +394,7 @@ namespace PeakLayers
             if (index < 0) return; // Nothing to store, so the game keeps the last one.
             if (type == LayerType.Accessory) CharacterCustomization.SetCharacterAccessory(index);
             else if (type == LayerType.Eyes) CharacterCustomization.SetCharacterEyes(index);
+            else if (type == LayerType.Mouth) CharacterCustomization.SetCharacterMouth(index);
         }
 
         private void ApplyListChange()

@@ -171,6 +171,14 @@ for (int n = 0; n < 50000; n++)
     var full = new Look(Enumerable.Range(0, Layer.Budget).Select(i => new Layer("A" + i)), new LayerType[0]);
     Check(!full.Import(LayerType.Eyes, "Eye_Half") && !full.Edits(LayerType.Eyes) && full.Items.Count == Layer.Budget, "a full budget leaves the eyes vanilla instead of hiding them");
 
+    Check(!full.Import(LayerType.Mouth, "Mouth_Cat") && !full.Edits(LayerType.Mouth), "a full budget leaves the mouth vanilla too");
+
+    var mouths = new Look(); mouths.Import(LayerType.Mouth, "Mouth_Cat");
+    mouths.Items.Add(new Layer("Mouth_Cat") { Type = LayerType.Mouth, Yaw = 90, Pitch = 20, Roll = 45 });
+    var sentMouths = LayerCodec.Decode(LayerCodec.Encode(mouths));
+    Check(sentMouths.Items.Count == 2 && sentMouths.Items.All(l => l.Type == LayerType.Mouth && !l.IsPair()) && Math.Abs(sentMouths.Items[1].Yaw - 90) < 0.01, "copies of a mouth are sent as separate single items");
+    Check(sentMouths.Edits(LayerType.Mouth) && !sentMouths.Edits(LayerType.Eyes) && !sentMouths.Edits(LayerType.Accessory), "editing the mouth leaves eyes and accessories vanilla");
+
     var sentLook = LayerCodec.Decode(LayerCodec.Encode(look));
     Check(sentLook.Items.Count == 0 && sentLook.Edits(LayerType.Eyes) && sentLook.Edits(LayerType.Accessory) && !sentLook.Edits(LayerType.Mouth), "sync keeps edited types apart from untouched ones");
     Check(!everyType.Any(LayerCodec.Decode(LayerCodec.Encode(new Look())).Edits), "sync keeps an untouched look untouched");

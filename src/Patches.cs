@@ -68,7 +68,7 @@ namespace PeakLayers
                 topIndex = PassportEditor.VanillaIndex(type, out top);
             });
             // Nothing to store instead: the game stores the clicked item, as without the mod. After taking off the
-            // last eyes, that is what players without the mod still see.
+            // last eyes or mouth, that is what players without the mod still see.
             if (top == null) return;
             option = top;
             index = topIndex;
