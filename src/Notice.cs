@@ -15,7 +15,7 @@ namespace PeakLayers
         private const float Margin = 14f;
         private const float MaxTextWidth = 520f; // Longer reasons wrap.
         private const float FontSize = 20f;
-        private const float Outline = 0.15f; // Part of what the font allows.
+        private const float Outline = 0.08f; // Part of what the font allows.
         private const float LongestFrame = 0.1f; // So that it does not run out while a scene loads.
 
         private static readonly Color Good = new Color(0.08f, 0.6f, 0.2f);
