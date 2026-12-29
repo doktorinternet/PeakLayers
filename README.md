@@ -5,6 +5,8 @@ Finally we can make biblically accurate scouts!
 This [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod enables wearing several accessories, eyes and mouths at once and
 dragging them, and your hat, anywhere around your scout's head. Inspired by the character creator in ROUNDS.
 
+![The passport with the list of worn items on the left, and a strawberry scout covered in face paint](https://raw.githubusercontent.com/doktorinternet/PeakLayers/main/docs/passport.jpg)
+
 ## Features
 
 - **Stack items:** wear up to 32 accessories, pairs of eyes and mouths at once, including several copies of the same one
