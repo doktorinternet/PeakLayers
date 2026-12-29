@@ -14,7 +14,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | Multiplayer sync | Works with two players, see [Known untested](#known-untested) |
 | Item list in the passport's own style | Works with mouse and keyboard |
 | Editing with a controller | Works |
-| Stepping aside when a PEAK update breaks the mod | Tested offline only |
+| Stepping aside when a PEAK update breaks the mod | Works, tried with forced failures |
 | Body placement, resizing | Not implemented |
 
 ## Install
