@@ -33,11 +33,12 @@ namespace PeakLayers
         private const int EyeQueue = 3008;
 
         private static readonly int MainTex = Shader.PropertyToID("_MainTex");
+        private static readonly int Opacity = Shader.PropertyToID("_Opacity");
 
         // State the game animates on the vanilla face: first-person hiding, chicken fade, end screen greying.
         private static readonly int[] FaceState =
         {
-            Shader.PropertyToID("_VertexGhost"), Shader.PropertyToID("_Opacity"), Shader.PropertyToID("_Desaturate"),
+            Shader.PropertyToID("_VertexGhost"), Opacity, Shader.PropertyToID("_Desaturate"),
         };
 
         private static readonly int SkinColor = Shader.PropertyToID("_SkinColor");
@@ -46,6 +47,11 @@ namespace PeakLayers
         private static readonly int EyePosition = Shader.PropertyToID("_EyePosition");
         private static readonly int UseTalkSprites = Shader.PropertyToID("_UseTalkSprites");
         private static readonly int TalkSprite = Shader.PropertyToID("_TalkSprite");
+
+        // What the materials of the game's cards must have. The other face state is left out: these shaders never list it.
+        public static readonly int[] AccessoryProperties = { MainTex };
+        public static readonly int[] MouthProperties = { MainTex, Opacity, UseTalkSprites, TalkSprite };
+        public static readonly int[] EyeProperties = { MainTex, Opacity, SkinColor, BlushTex, Spin, EyePosition };
 
         private static readonly List<LayerRig> All = new List<LayerRig>();
 
@@ -98,6 +104,14 @@ namespace PeakLayers
             if (hats == null || hats.hatTransform == null || hats.playerHats == null) rig._hat = null;
             else if (rig._hat == null || !rig._hat.IsFor(hats)) rig._hat = new HatRig(hats, face.transform, accessory.transform);
             rig.Rebuild();
+        }
+
+        /// <summary>Adds to <paramref name="problems"/> what one of the game's cards lacks for us to draw it.</summary>
+        public static void CheckMaterial(List<string> problems, string what, Renderer card, int[] properties)
+        {
+            Material material = card != null ? card.sharedMaterial : null;
+            if (material == null) problems.Add(what + " on the head");
+            else if (!properties.All(material.HasProperty)) problems.Add($"the look of the {what} ({material.shader.name})");
         }
 
         private void FindEyes(Renderer[] eyes)

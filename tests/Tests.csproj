@@ -6,11 +6,13 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\PEAK</GameDir>
     <Managed>$(GameDir)\PEAK_Data\Managed</Managed>
+    <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Tests.cs" />
-    <Compile Include="..\src\Layer.cs;..\src\Look.cs;..\src\ItemList.cs;..\src\Outline.cs;..\src\Placement.cs;..\src\Sync\LayerCodec.cs;..\src\LayerFile.cs" />
+    <Compile Include="..\src\Layer.cs;..\src\Look.cs;..\src\ItemList.cs;..\src\Outline.cs;..\src\Placement.cs;..\src\Sync\LayerCodec.cs;..\src\LayerFile.cs;..\src\GameReferences.cs;..\src\Loading.cs" />
     <Reference Include="$(Managed)\UnityEngine.CoreModule.dll" />
     <Reference Include="$(Managed)\Newtonsoft.Json.dll" />
+    <Reference Include="$(BepInExCore)\Mono.Cecil.dll" />
   </ItemGroup>
 </Project>

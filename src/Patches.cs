@@ -8,7 +8,7 @@ namespace PeakLayers
         // Also covers the ending cutscenes: the game points "refs" at each double and calls this same method.
         private static void Postfix(CharacterCustomization __instance)
         {
-            Plugin.Guard("draw layers on a character", () =>
+            Startup.Run("draw layers on a character", () => __instance.refs, () =>
             {
                 CustomizationRefs refs = __instance.refs;
                 Character character = __instance.GetComponent<Character>();
@@ -25,7 +25,8 @@ namespace PeakLayers
     {
         private static void Postfix(PlayerCustomizationDummy __instance, Photon.Realtime.Player player)
         {
-            Plugin.Guard("draw layers on a dummy", () => LayerRig.Attach(player ?? Photon.Pun.PhotonNetwork.LocalPlayer, __instance.refs));
+            Startup.Run("draw layers on a dummy", () => __instance.refs, () =>
+                LayerRig.Attach(player ?? Photon.Pun.PhotonNetwork.LocalPlayer, __instance.refs));
         }
     }
 
@@ -34,7 +35,7 @@ namespace PeakLayers
     {
         private static void Postfix(PlayerGhost __instance)
         {
-            Plugin.Guard("draw layers on a ghost", () => LayerRig.Attach(__instance.m_owner.photonView.Owner,
+            Startup.Run("draw layers on a ghost", () => null, () => LayerRig.Attach(__instance.m_owner.photonView.Owner,
                 __instance.accessoryRenderer, __instance.mouthRenderer, __instance.thirdEye, __instance.EyeRenderers, null));
         }
     }
@@ -44,7 +45,7 @@ namespace PeakLayers
     {
         private static void Postfix(PassportManager __instance)
         {
-            Plugin.Guard("add the editor to the passport", () => __instance.gameObject.AddComponent<PassportEditor>());
+            Startup.Run("add the editor to the passport", () => null, () => PassportEditor.AddTo(__instance));
         }
     }
 
@@ -54,26 +55,32 @@ namespace PeakLayers
         // The game then continues with our top item, so players without the mod still see that one.
         private static void Prefix(PassportManager __instance, ref CustomizationOption option, ref int index)
         {
-            var type = (LayerType)option.type;
-            if (!Catalog.IsSupported(type)) return;
             CustomizationOption clicked = option;
             CustomizationOption top = null;
-            Plugin.Guard("change layers", () =>
+            int topIndex = -1;
+            Startup.Run("change layers", () => null, () =>
             {
-                if (!__instance.GetComponent<PassportEditor>().OnOptionClicked(clicked)) return;
-                top = VanillaLook.Choice(type);
+                var type = (LayerType)clicked.type;
+                if (!Catalog.IsSupported(type) || !__instance.GetComponent<PassportEditor>().OnOptionClicked(clicked)) return;
+                CustomizationOption choice = VanillaLook.Choice(type);
+                if (choice == null) return;
+                topIndex = System.Array.IndexOf(Catalog.Options(type), choice);
+                top = choice; // Last, so that an error leaves the click to the game.
             });
             // Nothing to store instead: the game stores the clicked item, as without the mod. After taking off the
             // last eyes or mouth, that is what players without the mod still see.
             if (top == null) return;
             option = top;
-            index = System.Array.IndexOf(Catalog.Options(type), top);
+            index = topIndex;
         }
 
         // Taking off the hat is something the game's own method cannot store.
         private static void Postfix(CustomizationOption option)
         {
-            if (option.type == Customization.Type.Hat) Plugin.Guard("store the worn hat", () => VanillaLook.Store(LayerType.Hat));
+            Startup.Run("store the worn hat", () => null, () =>
+            {
+                if (option.type == Customization.Type.Hat) VanillaLook.Store(LayerType.Hat);
+            });
         }
     }
 
@@ -86,7 +93,10 @@ namespace PeakLayers
     {
         private static void Postfix(CharacterCustomization __instance)
         {
-            if (!__instance.ignorePlayerCosmetics) Plugin.Guard("store worn items", VanillaLook.StoreAll);
+            Startup.Run("store worn items", () => __instance.refs, () =>
+            {
+                if (!__instance.ignorePlayerCosmetics) VanillaLook.StoreAll();
+            });
         }
     }
 
@@ -95,7 +105,7 @@ namespace PeakLayers
     {
         private static void Postfix(PassportManager __instance)
         {
-            Plugin.Guard("highlight layers", () => PassportEditor.Highlight(__instance));
+            Startup.Run("highlight layers", () => null, () => PassportEditor.Highlight(__instance));
         }
     }
 
@@ -104,13 +114,13 @@ namespace PeakLayers
     {
         private static void Postfix(PassportManager __instance)
         {
-            Plugin.Guard("highlight layers", () => PassportEditor.Highlight(__instance));
+            Startup.Run("highlight layers", () => null, () => PassportEditor.Highlight(__instance));
         }
     }
 
     [HarmonyPatch(typeof(PassportManager), nameof(PassportManager.OpenTab))]
     internal static class ImportOnFirstUse
     {
-        private static void Prefix() { Plugin.Guard("import worn items", PassportEditor.ImportIfNeeded); }
+        private static void Prefix() { Startup.Run("import worn items", () => null, PassportEditor.ImportIfNeeded); }
     }
 }
