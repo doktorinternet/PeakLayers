@@ -14,6 +14,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | Multiplayer sync | Works with two players, see [Known untested](#known-untested) |
 | Item list in the passport's own style | Works with mouse and keyboard |
 | Editing with a controller | Works |
+| Stepping aside when a PEAK update breaks the mod | Tested offline only |
 | Body placement, resizing | Not implemented |
 
 ## Install
@@ -73,6 +74,12 @@ the passport shows these controls when you use a controller.
 
 Your look is saved in `BepInEx/config/PeakLayers.json`.
 
+### After a PEAK update
+
+A short message in the top right of the screen says whether the mod loaded. If an update removed or changed something the mod
+needs, it does not load, and the game runs as if it were not installed: you have your normal look, to others as well. Your
+layers stay saved for a version of the mod that works again. The details are in `BepInEx/LogOutput.log`.
+
 ## Multiplayer
 
 Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes, top mouth and hat in
@@ -112,8 +119,8 @@ add `-p:GameDir="<path to PEAK>"`.
 
 ## Test
 
-The offline tests cover placement maths, the save file, the network format, and whether every patch still matches the
-installed game. Run them after each PEAK update.
+The offline tests cover placement maths, the save file, the network format, loading, and whether everything the mod uses
+still matches the installed game. Run them after each PEAK update.
 
 ```powershell
 dotnet run --project tests/Tests.csproj -- bin/Release/netstandard2.1/PeakLayers.dll "<PEAK>/PEAK_Data/Managed" "<PEAK>/BepInEx/core"
@@ -188,16 +195,25 @@ With a controller:
 41. Switch between controller and mouse while the passport is open. The help changes, with the right button pictures for your
     controller, and its lines are evenly spaced.
 
+Loading:
+
+42. "PeakLayers loaded" shows in the top right when you arrive in the airport, and goes away by itself. It is readable, takes no
+    clicks and covers none of the game's menus. The log says how long patching took.
+43. Build with `-p:FailAt=PATCHING`: the title screen says that the mod did not load, and why. Your look is the normal one, the
+    passport works as without the mod, and `PeakLayers.json` has not changed.
+44. Build with `-p:FailAt=COSMETICS`: the same, but the message shows in the airport. Go back to a normal build, and your layers
+    are back.
+
 With a second player:
 
-42. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
-43. Join in both orders. Nobody loses their accessories.
-44. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
+45. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
+46. Join in both orders. Nobody loses their accessories.
+47. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
     your hat: they see none, also when they join later, and nothing breaks for them. Take off all eyes and mouths: they see
     the last ones you wore.
-45. Use a cosmetic pack only one of you has. Only that item is skipped.
-46. Both wear 32 items. The frame rate stays acceptable.
-47. Pass out, die, get revived and become a skeleton while the other player watches. They see it on your items as you do alone.
+48. Use a cosmetic pack only one of you has. Only that item is skipped.
+49. Both wear 32 items. The frame rate stays acceptable.
+50. Pass out, die, get revived and become a skeleton while the other player watches. They see it on your items as you do alone.
 
 Restart the game on both sides before swapping hosts, or spectating may break (see above).
 

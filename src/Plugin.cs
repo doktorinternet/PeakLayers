@@ -1,9 +1,6 @@
 using System;
-using System.IO;
 using BepInEx;
 using BepInEx.Logging;
-using HarmonyLib;
-using UnityEngine.SceneManagement;
 
 namespace PeakLayers
 {
@@ -18,20 +15,10 @@ namespace PeakLayers
         private void Awake()
         {
             Log = Logger;
-            LocalLayers.Load(Path.Combine(Paths.ConfigPath, "PeakLayers.json"));
-            new Harmony(Id).PatchAll(typeof(Plugin).Assembly);
-            // Photon creates scene objects when first touched, so wait until a scene exists.
-            SceneManager.sceneLoaded += OnFirstScene;
-            Log.LogInfo("PeakLayers loaded");
+            Guard("load", () => Startup.Begin(Info.Location));
         }
 
-        private static void OnFirstScene(Scene scene, LoadSceneMode mode)
-        {
-            SceneManager.sceneLoaded -= OnFirstScene;
-            Guard("start sync", LayerSync.Start);
-        }
-
-        /// <summary>Our code runs inside the game's own methods; a failure here must never break them.</summary>
+        /// <summary>For things that may fail without stopping the rest. Patches use <see cref="Startup.Run"/> instead.</summary>
         internal static void Guard(string what, Action action)
         {
             try { action(); }

@@ -69,6 +69,11 @@ namespace PeakLayers
 
         // ---- Called from patches ----
 
+        public static void AddTo(PassportManager manager)
+        {
+            if (manager.GetComponent<PassportEditor>() == null) manager.gameObject.AddComponent<PassportEditor>();
+        }
+
         /// <summary>Every type at once, because the list and the portrait offer all worn items on any tab.</summary>
         public static void ImportIfNeeded() { LocalLayers.ImportVanilla(Catalog.Supported, Catalog.WornItem); }
 

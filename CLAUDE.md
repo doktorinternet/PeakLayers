@@ -36,7 +36,10 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 
 | File | Role |
 |---|---|
-| `Plugin.cs` | Entry point; `Guard` wraps everything that runs inside game methods |
+| `Plugin.cs` | Entry point; `Guard` for things that may fail without stopping the rest |
+| `Startup.cs`, `Loading.cs` | Checks the game while loading, and stops the whole mod if something does not fit; `Run` wraps every patch |
+| `GameReferences.cs` | Compares what our DLL uses with the game's files |
+| `Notice.cs` | The message in the top right |
 | `Patches.cs` | All Harmony patches |
 | `LayerRig.cs` | Draws one player's layers on one head |
 | `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
@@ -52,7 +55,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `Look.cs` | One player's items, and which types they have edited |
 | `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | One item, head maths, network format |
 
-`Layer`, `Look`, `ItemList`, `Outline`, `Placement`, `LayerCodec` and `LayerFile` are compiled into the tests and run without Unity. Keep them free of
+`Layer`, `Look`, `ItemList`, `Outline`, `Placement`, `LayerCodec`, `LayerFile`, `Loading` and `GameReferences` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
 
 ## Keep sync separate
@@ -60,7 +63,7 @@ Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis
 Sync has been tried with two players (#8). What is still unchecked is under "Known untested" in the README; take points off that list
 once they are confirmed. Problems found there must be fixable in `src/Sync/` alone.
 
-- The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLook` (in `LayerRig`).
+- The rest of the mod uses only `LayerSync.Start` (in `Startup`) and `LayerSync.RemoteLook` (in `LayerRig`).
 - Sync uses only `LocalLayers.Look`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Look`, `Layer` and `Plugin`.
 - The local player's look, editing and saving must work without sync. Never route them through it.
 - New item types and fields go through `Layer`; only `LayerCodec` knows how they are sent.
@@ -80,6 +83,19 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - Send only our own property key, and only when a change is finished, not on every frame of a drag.
 - Treat decoded network data as hostile: `LayerCodec.Decode` must return `null`, never throw.
 - Bump `LayerCodec.Version` only for incompatible changes (see below). Older versions then see the vanilla look.
+
+## Loading
+
+- The first error while loading stops the whole mod, so the game is never worse off than without it. After loading, errors are only
+  caught and logged.
+- Loading ends at the first head that is drawn, in the airport: the cosmetics (`Customization`) and the passport exist only from
+  there on. Nothing may be drawn, changed or sent before that, so that stopping only has to take off the patches.
+- Every patch does its work inside `Startup.Run`, with nothing outside it that could throw.
+- `GameReferences` finds what we use by itself, including patch targets and `AccessTools.FieldRefAccess` with a literal name.
+  Anything else reached by name needs its own check. New shader properties go in the lists in `LayerRig`.
+- The face shader (`GD/Face Cards`) does not list `_VertexGhost` and `_Desaturate`, so never require those.
+- `-p:FailAt=PATCHING` and `-p:FailAt=COSMETICS` build a mod that fails to load, for trying it in the game. Never release one.
+- When a new PEAK version has been tested, update `Startup.TestedVersion`.
 
 ## Facts about PEAK (3.2.0)
 
