@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>PeakLayers</AssemblyName>
     <RootNamespace>PeakLayers</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>1.0.0</Version>
     <LangVersion>latest</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- The game ships every reference we need, so nothing is fetched from NuGet. -->
@@ -22,4 +22,14 @@
     <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
     <Reference Include="$(BepInExCore)\Mono.Cecil.dll" Private="false" />
   </ItemGroup>
+
+  <!-- The zip to upload to Thunderstore. Mod managers install it as it is. -->
+  <Target Name="Package" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(FailAt)' == ''">
+    <PropertyGroup>
+      <PackageFolder>$(MSBuildProjectDirectory)\obj\package\</PackageFolder>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PackageFolder)" />
+    <Copy SourceFiles="$(TargetPath);manifest.json;icon.png;README.md;CHANGELOG.md;LICENSE" DestinationFolder="$(PackageFolder)" />
+    <ZipDirectory SourceDirectory="$(PackageFolder)" DestinationFile="$(MSBuildProjectDirectory)\bin\Release\PeakLayers-$(Version).zip" Overwrite="true" />
+  </Target>
 </Project>
