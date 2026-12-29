@@ -118,7 +118,7 @@ namespace PeakLayers
             if (PassportManager.instance != null) Plugin.Guard("add the editor to the passport", () => PassportEditor.AddTo(PassportManager.instance));
             Plugin.Guard("start sync", LayerSync.Start);
             Plugin.Log.LogInfo($"PeakLayers loaded, with PEAK {GameVersion}");
-            Plugin.Guard("show a message", () => Notice.Show("PeakLayers loaded", 5f));
+            Plugin.Guard("show a message", () => Notice.Show("PeakLayers loaded", true, 5f));
         }
 
         /// <summary>Nothing of ours has been drawn, changed or sent at this point, so taking off the patches is enough.</summary>
@@ -136,7 +136,7 @@ namespace PeakLayers
             SynchronizationContext later = SynchronizationContext.Current;
             if (!_inPatch) Unpatch();
             else if (later != null) later.Post(_ => Unpatch(), null);
-            Plugin.Guard("show a message", () => Notice.Show("PeakLayers not loaded: " + reason, 15f));
+            Plugin.Guard("show a message", () => Notice.Show("PeakLayers not loaded: " + reason, false, 15f));
         }
 
         private static void Unpatch() { Plugin.Guard("take off the patches", Harmony.UnpatchSelf); }
