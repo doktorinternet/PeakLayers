@@ -20,15 +20,18 @@ namespace PeakLayers
         /// <summary>Other versions only get a warning in the log. Most updates change nothing that matters here.</summary>
         private const string TestedVersion = "3.2.0";
 
+        /// <summary>Without what follows the number: 3.2.0 calls itself "3.2.0--logFile".</summary>
+        private static readonly string GameVersion = Application.version.Split('-')[0];
+
         private static readonly Harmony Harmony = new Harmony(Plugin.Id);
         private static readonly Loading Loading = new Loading(Stop);
         private static bool _inPatch;
 
         public static void Begin(string modPath)
         {
-            if (Application.version != TestedVersion)
+            if (GameVersion != TestedVersion)
             {
-                Plugin.Log.LogWarning($"Made for PEAK {TestedVersion}, but this is {Application.version}. Trying anyway");
+                Plugin.Log.LogWarning($"Made for PEAK {TestedVersion}, but this is {GameVersion}. Trying anyway");
             }
             Loading.Patch(() =>
             {
@@ -104,7 +107,7 @@ namespace PeakLayers
 
         private static string Changed(List<string> problems)
         {
-            return $"PEAK {Application.version} changed {problems[0]}" + (problems.Count > 1 ? $" and {problems.Count - 1} more" : "");
+            return $"PEAK {GameVersion} changed {problems[0]}" + (problems.Count > 1 ? $" and {problems.Count - 1} more" : "");
         }
 
         // ---- The end of loading ----
@@ -114,14 +117,14 @@ namespace PeakLayers
             // The passport can be older than the cosmetics. It cannot have been opened yet, which the editor needs.
             if (PassportManager.instance != null) Plugin.Guard("add the editor to the passport", () => PassportEditor.AddTo(PassportManager.instance));
             Plugin.Guard("start sync", LayerSync.Start);
-            Plugin.Log.LogInfo($"PeakLayers loaded, with PEAK {Application.version}");
+            Plugin.Log.LogInfo($"PeakLayers loaded, with PEAK {GameVersion}");
             Plugin.Guard("show a message", () => Notice.Show("PeakLayers loaded", 5f));
         }
 
         /// <summary>Nothing of ours has been drawn, changed or sent at this point, so taking off the patches is enough.</summary>
         private static void Stop(Exception e)
         {
-            string reason = e is IncompatibleException ? e.Message : $"it does not work with PEAK {Application.version}";
+            string reason = e is IncompatibleException ? e.Message : $"it does not work with PEAK {GameVersion}";
             Plugin.Log.LogError($"PeakLayers not loaded: {reason}");
             if (e is IncompatibleException incompatible)
             {

@@ -95,7 +95,8 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   Anything else reached by name needs its own check. New shader properties go in the lists in `LayerRig`.
 - The face shader (`GD/Face Cards`) does not list `_VertexGhost` and `_Desaturate`, so never require those.
 - `-p:FailAt=PATCHING` and `-p:FailAt=COSMETICS` build a mod that fails to load, for trying it in the game. Never release one.
-- When a new PEAK version has been tested, update `Startup.TestedVersion`.
+- When a new PEAK version has been tested, update `Startup.TestedVersion`. `Application.version` is `3.2.0--logFile` in 3.2.0,
+  so only the part before the dash counts.
 
 ## Facts about PEAK (3.2.0)
 

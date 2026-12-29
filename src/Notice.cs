@@ -11,6 +11,11 @@ namespace PeakLayers
     internal sealed class Notice : MonoBehaviour
     {
         private const float FadeTime = 0.5f;
+        // In units of a screen that is 720 high.
+        private const float Margin = 14f;
+        private const float PaddingX = 12f;
+        private const float PaddingY = 7f;
+        private const float MaxTextWidth = 420f; // Longer reasons wrap.
         private const float LongestFrame = 0.1f; // So that it does not run out while a scene loads.
 
         private CanvasGroup _group;
@@ -50,8 +55,14 @@ namespace PeakLayers
                 scaler.referenceResolution = new Vector2(1280f, 720f);
                 scaler.matchWidthOrHeight = 1f; // Always 720 units high, like the passport.
 
+                // A dark background instead of an outline, which fills up the thin letters of the game's font.
+                Image box = new GameObject("Background", typeof(RectTransform)).AddComponent<Image>();
+                box.transform.SetParent(root.transform, false);
+                box.color = new Color(0f, 0f, 0f, 0.65f);
+                box.raycastTarget = false;
+
                 var line = new GameObject("Text", typeof(RectTransform));
-                line.transform.SetParent(root.transform, false);
+                line.transform.SetParent(box.transform, false);
                 TextMeshProUGUI text = line.AddComponent<TextMeshProUGUI>();
                 TMP_FontAsset font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(f => f.name == "DarumaDropOne-Regular SDF");
                 if (font != null) text.font = font;
@@ -59,14 +70,15 @@ namespace PeakLayers
                 text.raycastTarget = false;
                 text.fontSize = 16f;
                 text.color = Color.white;
-                text.outlineColor = new Color32(0, 0, 0, 255);
-                text.outlineWidth = 0.2f;
-                text.alignment = TextAlignmentOptions.TopRight;
+                text.alignment = TextAlignmentOptions.Center;
                 text.text = message;
-                RectTransform rect = text.rectTransform;
+                Vector2 size = text.GetPreferredValues(message, MaxTextWidth, 0f);
+                size = new Vector2(Mathf.Min(Mathf.Ceil(size.x) + 1f, MaxTextWidth), Mathf.Ceil(size.y));
+                text.rectTransform.sizeDelta = size;
+                RectTransform rect = box.rectTransform;
                 rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
-                rect.anchoredPosition = new Vector2(-16f, -12f);
-                rect.sizeDelta = new Vector2(420f, 80f); // Longer reasons wrap.
+                rect.anchoredPosition = new Vector2(-Margin, -Margin);
+                rect.sizeDelta = size + 2f * new Vector2(PaddingX, PaddingY);
 
                 Notice notice = root.AddComponent<Notice>();
                 notice._group = root.AddComponent<CanvasGroup>();
