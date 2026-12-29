@@ -1,18 +1,25 @@
 # PeakLayers
 
-A [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod for wearing several accessories, eyes and mouths at once and
-dragging them, and your hat, anywhere around your scout's head, inspired by the character creator in ROUNDS.
+Finally we can make biblically accurate scouts!
 
-**Version 1.0.0**, made for PEAK 3.2.0.
+This [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod enables wearing several accessories, eyes and mouths at once and
+dragging them, and your hat, anywhere around your scout's head. Inspired by the character creator in ROUNDS.
 
-- Stack up to 32 accessories, pairs of eyes and mouths, with several copies of the same one if you like
-- Drag and rotate each of them, and your hat, anywhere on the head
-- See and sort everything you wear in a list in the passport's own style
-- Use mouse and keyboard or a controller
-- Players with the mod see each other's full look, and players without it see a normal scout
-- Your look is saved
+## Features
 
-Items cannot be resized or placed on the body.
+- **Stack items:** wear up to 32 accessories, pairs of eyes and mouths at once, including several copies of the same one
+- **Place them anywhere:** drag and rotate each item, and your hat, all the way around the head
+- **Item list:** a page beside the passport, in the game's own style, shows everything you wear and lets you sort it
+- **Controller support:** build a whole look with a controller, or with mouse and keyboard
+- **Multiplayer:** players with the mod see each other's full look, and everyone else sees a normal scout
+- **Living faces:** all your eyes follow your gaze, and all your mouths move when you talk
+- **Saved looks:** your look is still there the next time you play
+- **Safe after game updates:** if a PEAK update breaks the mod, it switches itself off and the game runs as normal
+
+### Planned
+
+- Resizing items
+- Placing items on the body
 
 ## Install
 
@@ -106,6 +113,11 @@ at your skeleton. This seems to be a bug in the game, not in this mod. Restartin
 
 Report bugs on [GitHub](https://github.com/doktorinternet/PeakLayers/issues), preferably with your `BepInEx/LogOutput.log`. How to
 build and test the mod is in [DEVELOPMENT.md](https://github.com/doktorinternet/PeakLayers/blob/main/DEVELOPMENT.md).
+
+## Made with Claude Code
+
+This mod was written using [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool, and tested in the game by a
+human.
 
 ## License
 

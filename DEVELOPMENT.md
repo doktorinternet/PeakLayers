@@ -14,8 +14,8 @@ add `-p:GameDir="<path to PEAK>"`.
 
 ## Release
 
-1. Set the version in `PeakLayers.csproj`, `Plugin.cs`, `manifest.json` and the README, and describe it in `CHANGELOG.md`. The offline
-   tests compare the first three.
+1. Set the version in `PeakLayers.csproj`, `Plugin.cs` and `manifest.json`, which the offline tests compare, and describe it in
+   `CHANGELOG.md`.
 2. Build in Release without `FailAt`, and run the tests.
 3. Install the package's zip as a local mod in a mod manager and start the game.
 4. Upload the same zip at [Thunderstore](https://thunderstore.io/c/peak/create/), and add it to a release on GitHub.
