@@ -112,17 +112,6 @@ namespace PeakLayers
             return true;
         }
 
-        /// <summary>
-        /// What the game itself should store as the worn item of a type: our top one, or the "none" entry. Returns -1
-        /// and null if nothing is worn and the type has no such entry.
-        /// </summary>
-        public static int VanillaIndex(LayerType type, out CustomizationOption option)
-        {
-            Layer top = LocalLayers.Look.Top(type, layer => Catalog.Find(layer) != null);
-            option = top != null ? Catalog.Find(top) : Catalog.None(type);
-            return option == null ? -1 : System.Array.IndexOf(Catalog.Options(type), option);
-        }
-
         public static void Highlight(PassportManager manager)
         {
             var type = (LayerType)manager.activeType;
@@ -598,21 +587,11 @@ namespace PeakLayers
             ApplyListChange(type);
         }
 
-        private static void StoreVanilla(LayerType type)
-        {
-            int index = VanillaIndex(type, out _);
-            if (index < 0) return; // Nothing to store, so the game keeps the last one.
-            if (type == LayerType.Accessory) CharacterCustomization.SetCharacterAccessory(index);
-            else if (type == LayerType.Eyes) CharacterCustomization.SetCharacterEyes(index);
-            else if (type == LayerType.Mouth) CharacterCustomization.SetCharacterMouth(index);
-            else if (type == LayerType.Hat) CharacterCustomization.SetCharacterHat(index);
-        }
-
         private void ApplyListChange(LayerType type)
         {
             _refresh = true;
             CommitNow();
-            StoreVanilla(type);
+            VanillaLook.Store(type);
             _manager.dummy.UpdateDummy();
             Highlight(_manager);
         }

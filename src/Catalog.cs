@@ -121,6 +121,7 @@ namespace PeakLayers
                 case LayerType.Hat: index = data.customizationData.currentHat; break;
                 default: throw new ArgumentOutOfRangeException(nameof(type), type, null);
             }
+            if (index < 0) return null; // No hat, see VanillaLook.
             CustomizationOption[] all = Options(type);
             CustomizationOption worn = all[index < all.Length ? index : 0]; // As the game does for stale indices.
             return worn == null || IsNone(worn) ? null : worn.name;
