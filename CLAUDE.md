@@ -28,7 +28,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
   "Closes #N" in its description.
 - The pull request says what was tested offline, what was tried in the game, and what was not confirmed. Anything found
   that belongs to another ticket goes under "For later tickets" there.
-- Do not test with several players per ticket; that is #8. The release (#9) comes last.
+- Do not test with several players per ticket. The release (#9) comes last.
 - Keep the README's status, usage and in-game checklist, and the facts in this file, up to date in the same pull request.
 - When a ticket is dropped or merged into another, close it as not planned with a comment that says why.
 
@@ -57,7 +57,8 @@ Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis
 
 ## Keep sync separate
 
-Sync is tested with real players only at the end of 1.0, so problems found then must be fixable in `src/Sync/` alone.
+Sync has been tried with two players (#8). What is still unchecked is under "Known untested" in the README; take points off that list
+once they are confirmed. Problems found there must be fixable in `src/Sync/` alone.
 
 - The rest of the mod uses only `LayerSync.Start` (in `Plugin`) and `LayerSync.RemoteLook` (in `LayerRig`).
 - Sync uses only `LocalLayers.Look`, `LocalLayers.Committed`, `LayerRig.RebuildFor`, `Look`, `Layer` and `Plugin`.
@@ -111,6 +112,10 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
   is off. For any other type -1 throws in everyone's game. Without eyes or mouths the last worn one stays stored.
 - The indices are also saved as Steam stats, where -1 means "never chosen" and gives a random item. Never save -1 there. The game loads
   them on every join (`TryGetCosmeticsFromSteam`), so `VanillaLook.StoreAll` runs right after that.
+- The game's list of players in the room (`CachedPlayerList`, a struct that registers a boxed copy of itself for callbacks) refreshes
+  only when their number changes. After joining another room with as many players it can be stale, and `PlayerHandler` then
+  drops characters: dead players have nobody to spectate. Read from the code and seen once after swapping hosts, not reproduced
+  without the mod. Restart the game between such tests, and do not rely on `PlayerHandler.GetAllPlayerCharacters`.
 
 ## Dragging and rotating
 
