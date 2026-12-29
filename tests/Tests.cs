@@ -1,6 +1,7 @@
 // Runs without the game: dotnet run --project tests -- <PeakLayers.dll> <PEAK_Data/Managed> <BepInEx/core>
 using System.Reflection;
 using System.Runtime.Loader;
+using Mono.Cecil;
 using PeakLayers;
 using UnityEngine;
 
@@ -363,6 +364,24 @@ Check(old.Items[0].Type == (LayerType)99 && old.Edits((LayerType)98), "unknown t
 Check(old.Edits(LayerType.Eyes) && !old.Edits(LayerType.Accessory), "the save file keeps edited types apart from untouched ones");
 Directory.Delete(dir, true);
 
+// Loading stops for good at the first error, and nothing may run before it is done.
+{
+    var failed = new List<Exception>(); int started = 0, asked = 0;
+    var good = new Loading(failed.Add);
+    Check(!good.Done && !good.Finish(() => throw new Exception(), () => started++) && failed.Count == 0, "nothing is checked before patching");
+    good.Patch(() => { });
+    Check(!good.Finish(() => false, () => started++) && !good.Done && started == 0, "loading waits until the cosmetics are there");
+    Check(good.Finish(() => { asked++; return !good.Finish(() => true, () => started++); }, () => { Check(good.Done, "done before starting"); started++; }) && started == 1, "patches do nothing during the check, then loading ends once");
+    Check(good.Finish(() => { asked++; return false; }, () => started++) && asked == 1 && started == 1, "the check does not run again");
+    good.Patch(() => throw new Exception()); Check(good.Done && failed.Count == 0, "patching happens once");
+
+    var badPatch = new Loading(failed.Add); badPatch.Patch(() => throw new InvalidOperationException("patch"));
+    Check(failed.Count == 1 && failed[0].Message == "patch" && !badPatch.Finish(() => true, () => started++) && !badPatch.Done && started == 1, "a failing patch stops the mod");
+    var badCosmetics = new Loading(failed.Add); badCosmetics.Patch(() => { });
+    Check(!badCosmetics.Finish(() => throw new IncompatibleException("gone", new[] { "a", "b" }), () => started++) && failed.Count == 2, "failing cosmetics stop the mod");
+    Check(!badCosmetics.Finish(() => true, () => started++) && !badCosmetics.Done && started == 1 && failed.Count == 2, "a stopped mod stays stopped");
+}
+
 // Every Harmony patch must match a real method and use real parameter names in the installed game.
 if (args.Length == 3)
 {
@@ -386,6 +405,43 @@ if (args.Length == 3)
     Check(button.GetField("currentOption", all) != null, "PassportButton.currentOption exists");
     Assembly unity = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "UnityEngine.CoreModule.dll")));
     Check(new[] { "UnityEngine.Renderer", "UnityEngine.MeshRenderer" }.Any(t => unity.GetType(t).GetProperty("allowGPUDrivenRendering", all) is { CanRead: true, CanWrite: true }), "renderers can be kept out of the GPU resident drawer");
+
+    // The check that the mod does itself while loading: fine with this game, and it notices every kind of change.
+    string temp = Directory.CreateTempSubdirectory("PeakLayersTests").FullName;
+    var time = System.Diagnostics.Stopwatch.StartNew();
+    List<string> found = GameReferences.FindProblems(args[0], args[1]);
+    Console.WriteLine($"Checking the game took {time.ElapsedMilliseconds} ms");
+    Check(found.Count == 0, "the mod accepts the installed game, but found: " + string.Join(", ", found));
+
+    // Runs the check against a copy of a game DLL with one thing changed.
+    void Changed(string dll, string expected, Action<ModuleDefinition> change)
+    {
+        string copy = Path.Combine(temp, dll);
+        using (var resolver = new DefaultAssemblyResolver())
+        {
+            resolver.AddSearchDirectory(args[1]);
+            using ModuleDefinition game = ModuleDefinition.ReadModule(Path.Combine(args[1], dll), new ReaderParameters { AssemblyResolver = resolver });
+            change(game);
+            game.Write(copy);
+        }
+        List<string> problems = GameReferences.FindProblems(args[0], temp, args[1]);
+        Check(problems.Contains(expected), $"notices a change to {expected}, but found: {string.Join(", ", problems)}");
+        File.Delete(copy);
+    }
+    MethodDefinition Method(ModuleDefinition game, string type, string name) => game.GetType(type).Methods.Single(m => m.Name == name);
+    FieldDefinition Field(ModuleDefinition game, string type, string name) => game.GetType(type).Fields.Single(f => f.Name == name);
+    const string code = "Assembly-CSharp.dll";
+    Changed(code, "CharacterCustomization.SetCharacterHat", game => Method(game, "CharacterCustomization", "SetCharacterHat").Name = "Renamed");
+    Changed(code, "CharacterCustomization.SetCharacterHat", game => Method(game, "CharacterCustomization", "SetCharacterHat").IsPrivate = true);
+    Changed(code, "CharacterCustomization.SetCharacterHat", game => Method(game, "CharacterCustomization", "SetCharacterHat").Parameters[0].ParameterType = game.TypeSystem.String);
+    Changed(code, "CustomizationRefs.accessoryRenderer", game => Field(game, "CustomizationRefs", "accessoryRenderer").Name = "renamed");
+    Changed(code, "CustomizationRefs.accessoryRenderer", game => Field(game, "CustomizationRefs", "accessoryRenderer").FieldType = game.TypeSystem.Object);
+    Changed(code, "PassportButton.currentOption", game => Field(game, "PassportButton", "currentOption").Name = "renamed");
+    Changed(code, "CharacterCustomization.OnPlayerDataChange", game => Method(game, "CharacterCustomization", "OnPlayerDataChange").Name = "Renamed");
+    Changed(code, "PassportManager.SetOption", game => Method(game, "PassportManager", "SetOption").Parameters.Single(p => p.Name == "option").Name = "renamed");
+    Changed(code, "PlayerGhost", game => game.GetType("PlayerGhost").Name = "Renamed");
+    Changed(code, "Customization.Type.Hat", game => game.GetType("Customization/Type").Fields.Single(f => f.Name == "Hat").Constant = 51);
+    Directory.Delete(temp, true);
 }
 else Console.WriteLine("SKIPPED patch checks (no paths given)");
 Console.WriteLine($"{checks - failures}/{checks} checks passed");

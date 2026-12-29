@@ -9,6 +9,8 @@
     <!-- The game ships every reference we need, so nothing is fetched from NuGet. -->
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
     <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- For trying what happens when loading fails: -p:FailAt=PATCHING or -p:FailAt=COSMETICS. Never release such a build. -->
+    <DefineConstants Condition="'$(FailAt)' != ''">$(DefineConstants);FAIL_$(FailAt)</DefineConstants>
     <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\PEAK</GameDir>
     <Managed>$(GameDir)\PEAK_Data\Managed</Managed>
     <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
@@ -18,5 +20,6 @@
     <Reference Include="$(Managed)\*.dll" Private="false" />
     <Reference Include="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\Mono.Cecil.dll" Private="false" />
   </ItemGroup>
 </Project>

@@ -7,8 +7,8 @@ using PhotonPlayer = Photon.Realtime.Player;
 namespace PeakLayers
 {
     /// <summary>
-    /// Shares layers through a Photon player property. A property set before entering a room is sent as part of
-    /// joining, and the server hands it to late joiners. Players without the mod ignore it.
+    /// Shares layers through a Photon player property, which the server hands to late joiners. Players without the mod
+    /// ignore it. Loading ends in the first room, so there it is sent just after joining, and later as part of joining.
     ///
     /// Everything about sharing lives in this folder. The rest of the mod only calls <see cref="Start"/> and
     /// <see cref="RemoteLook"/>, and the local player's own look never depends on either.
