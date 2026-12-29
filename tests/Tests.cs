@@ -400,6 +400,10 @@ if (args.Length == 3)
     Type gameTypes = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(Path.Combine(args[1], "Assembly-CSharp.dll"))).GetType("Customization").GetNestedType("Type");
     foreach (LayerType t in Enum.GetValues<LayerType>())
         Check(gameTypes.GetField(t.ToString())?.GetRawConstantValue() is int value && value == (int)t, $"LayerType.{t} matches the game");
+    // Mod managers go by the manifest, BepInEx and other players' logs by the plugin.
+    string manifest = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText("manifest.json"))["version_number"].ToString();
+    var plugin = mod.GetType("PeakLayers.Plugin").GetCustomAttributesData().Single(a => a.AttributeType.Name == "BepInPlugin");
+    Check((string)plugin.ConstructorArguments[2].Value == manifest && mod.GetName().Version.ToString(3) == manifest, "the manifest, plugin and DLL have the same version");
     Check(patches == 9, "expected 9 patches, saw " + patches);
     Type button = mod.GetType("PeakLayers.PassportEditor").GetField("ButtonOption", all).FieldType.GetGenericArguments()[0];
     Check(button.GetField("currentOption", all) != null, "PassportButton.currentOption exists");

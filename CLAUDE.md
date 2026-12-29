@@ -1,7 +1,8 @@
 # PeakLayers
 
 BepInEx 5 / Harmony mod for PEAK (Unity 6000.3, Mono, Photon PUN). Players stack accessories and drag them around the
-head. See README.md for features, status and the in-game checklist.
+head. See README.md for features and usage, and DEVELOPMENT.md for the in-game checklist and how to release. The README is also
+the page on Thunderstore, so it is for players.
 
 ## Commands
 
@@ -29,7 +30,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 - The pull request says what was tested offline, what was tried in the game, and what was not confirmed. Anything found
   that belongs to another ticket goes under "For later tickets" there.
 - Do not test with several players per ticket. The release (#9) comes last.
-- Keep the README's status, usage and in-game checklist, and the facts in this file, up to date in the same pull request.
+- Keep the README's features and usage, the checklist in `DEVELOPMENT.md`, and the facts in this file, up to date in the same pull request.
 - When a ticket is dropped or merged into another, close it as not planned with a comment that says why.
 
 ## Code map
