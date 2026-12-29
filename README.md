@@ -11,7 +11,7 @@ dragging them, and your hat, anywhere around your scout's head, inspired by the 
 | The same for eyes, in mirrored pairs | Works with mouse and keyboard |
 | The same for mouths, which all move when you talk | Works with mouse and keyboard |
 | Moving and turning your hat, one at a time | Works with mouse and keyboard |
-| Multiplayer sync | Implemented, not yet tested with several players |
+| Multiplayer sync | Works with two players, see [Known untested](#known-untested) |
 | Item list in the passport's own style | Works with mouse and keyboard |
 | Editing with a controller | Works |
 | Body placement, resizing | Not implemented |
@@ -81,6 +81,22 @@ mouths they still see the last one you wore, since the game cannot show a face w
 that item.
 
 Everyone needs 0.2.0 or later. Players on 0.1.0 and 0.2.0 see each other's normal look.
+
+### Known untested
+
+Sharing looks has been tried with two players. These parts are built, but nobody has checked them with others in the room yet:
+
+- Whether everyone's full look shows straight away when someone joins
+- Whether only the missing item is skipped when someone wears an item you do not have, such as one from a cosmetic pack
+- The frame rate when several players wear all 32 items
+- How moved eyes look to others when you pass out
+- Whether your look comes back for others when you are revived
+- Whether your items hide for others when you become a skeleton
+
+### Known problem in the game
+
+After leaving one room and joining another without restarting PEAK, you may be unable to spectate when you die: the camera stays
+at your skeleton. This seems to be a bug in the game, not in this mod. Restarting PEAK helps.
 
 ## Build
 
@@ -181,6 +197,9 @@ With a second player:
     the last ones you wore.
 45. Use a cosmetic pack only one of you has. Only that item is skipped.
 46. Both wear 32 items. The frame rate stays acceptable.
+47. Pass out, die, get revived and become a skeleton while the other player watches. They see it on your items as you do alone.
+
+Restart the game on both sides before swapping hosts, or spectating may break (see above).
 
 ## License
 
