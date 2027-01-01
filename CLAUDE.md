@@ -43,7 +43,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `Notice.cs` | The message in the top right |
 | `Patches.cs` | All Harmony patches |
 | `LayerRig.cs` | Draws one player's layers on one head |
-| `HatRig.cs` | Shows and places the hat of one head, for `LayerRig` |
+| `HatRig.cs` | Shows and places the hats of one head, for `LayerRig` |
 | `Catalog.cs` | Finds the game's cosmetics by type and name; the "none" entries; which types are supported |
 | `PassportEditor.cs` | Mouse editing, selecting, what the list's buttons do |
 | `EditorPad.cs` | Reads the controller for the editor, and keeps the right stick from moving between buttons meanwhile |
@@ -175,16 +175,22 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 
 ## Hats
 
-- Hats are models on every head, switched on by index (`CustomizationRefs.playerHats`). We move those objects instead of
-  cloning them, so the game keeps colouring them, hiding them in first person and so on. Ghosts have none.
+- Hats are models on every head, switched on by index (`CustomizationRefs.playerHats`). We move those objects where we can, so
+  the game keeps colouring them, hiding them in first person and so on. Ghosts have none.
 - They fit around the head's centre, so placement is a rotation about it, as for cards. Move the direct child of
   `hatTransform`: the propeller hat is a skinned mesh whose own transform does nothing. Never move `hatTransform` itself; the
   game animates its height for the chicken look.
 - Drag them with `Placement.Tilt`, not `MoveTo`, which keeps items upright and would spin a hat held near the top of the head.
 - An outfit can force a hat (`overrideHat`, only the two bundled-up ones). Those hoods are in `playerHats` but not in
-  `Customization.hats`. They keep their vanilla place.
-- `hatShadowMeshFilter` is a separate object that the game places only when cosmetic data arrives, so `HatRig` moves it too.
-- There is one hat at most. Picking another keeps the placement.
+  `Customization.hats`. They keep their vanilla place, and the player's own hats show along with them.
+- The game has one of each hat, so only further copies of the same one are clones. Clones sit next to the original and share its
+  material instances, so outfit colours, fading and `_VertexGhost` reach them by themselves. `HatRig.Mirror` passes on the rest.
+- While an outfit forces a hat, the vanilla hat is not imported: it would suddenly show under the hood. It is imported when a tab is
+  opened in another outfit.
+- `hatShadowMeshFilter` is a separate object that the game places only when cosmetic data arrives, so `HatRig` moves it too. Hats
+  after the first get clones of it.
+- Hats write depth, so their order in the list only decides which one unmodded players and older versions see (the top one).
+  Picking therefore looks for the hat whose absence changes the portrait, not for the top one.
 
 ## Favorites
 
@@ -192,7 +198,8 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - The look counts as unsaved when it matches no preset (`Preset.Matches`). New fields of `Layer` that change how an item looks must be
   compared in `Look.SameAs`, and added to `Layer.Sanitize`. Parts of the wardrobe that are not installed here do not count.
 - Nothing in them assumes a single hat or any number of items.
-- `Wardrobe` also holds the worn item of a type that the look does not edit, which happens with a full budget.
+- `Wardrobe` also holds the worn item of a type that the look does not edit, which happens with a full
+  budget, and for the hat while an outfit forces one.
 - Anything that loses something takes two presses on different buttons. Keep it that way (`PresetChoice`).
 - The picture is a PNG of the portrait's camera, moved to where `PassportManager.CameraIn` has it. The head is not turned back first: its
   other renderers would only follow in the next frame (GPU resident drawer). The raw pixels are kept, as the game's

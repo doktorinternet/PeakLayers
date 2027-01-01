@@ -174,6 +174,19 @@ Check(reachable > 10000, "enough reachable drags were tested");
     Check(back.Items.Count == 1 && back.Items[0].Type == LayerType.Hat && Math.Abs(Math.Abs(back.Items[0].Yaw) - 180) < 0.1 && back.Edits(LayerType.Hat) && !back.Edits(LayerType.Mouth), "a placed hat is sent as a hat");
     look.Items.Clear(); back = LayerCodec.Decode(LayerCodec.Encode(look));
     Check(back.Edits(LayerType.Hat) && back.Items.Count == 0, "wearing no hat is sent");
+
+    // Several, including copies. The game itself and older versions show only the top one.
+    foreach (string name in new[] { "Cap", "Wizard", "Cap" }) look.Add(new Layer(name) { Type = LayerType.Hat });
+    Placement.Twist(look.Items[2], 90);
+    back = LayerCodec.Decode(LayerCodec.Encode(look));
+    Check(back.Items.Count == 3 && back.Items.All(l => l.Type == LayerType.Hat) && back.Items[0].Yaw == 0 && Math.Abs(back.Items[2].Yaw - 90) < 0.1, "several hats are sent, each with its own place");
+    Check(look.Top(LayerType.Hat, l => true) == look.Items[2], "players without the mod see the top hat");
+    Check(ItemList.Number(look.Items, 0) == 1 && ItemList.Number(look.Items, 1) == 0 && ItemList.Number(look.Items, 2) == 2, "copies of a hat are numbered");
+    Check(ItemList.MoveTo(look.Items, 2, 1) == 1 && look.Top(LayerType.Hat, l => true).Item == "Wizard", "another hat can be made the top one");
+    var favorite = new Preset(look, new Dictionary<string, string>(), null);
+    Check(favorite.Matches(look, new Dictionary<string, string>(), (_, _) => true) && favorite.Look.Items.Count == 3, "a favorite keeps several hats");
+    look.Items.RemoveAt(0);
+    Check(!favorite.Matches(look, new Dictionary<string, string>(), (_, _) => true), "taking off one of two copies of a hat is a change");
 }
 
 // Gaze: however an eye is turned, its pupil moves the way an upright eye's would.

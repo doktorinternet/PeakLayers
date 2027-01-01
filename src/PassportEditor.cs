@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using BepInEx;
 using HarmonyLib;
+using Photon.Pun;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -89,15 +90,23 @@ namespace PeakLayers
         }
 
         /// <summary>Every type at once, because the list and the portrait offer all worn items on any tab.</summary>
-        public static void ImportIfNeeded() { LocalLayers.ImportVanilla(Catalog.Supported, Catalog.WornItem); }
+        public static void ImportIfNeeded()
+        {
+            // Under an outfit's own hat the player's is not worn, and importing it would make it show up there.
+            LocalLayers.ImportVanilla(Catalog.Supported.Where(type => type != LayerType.Hat || !OutfitHasHat()), Catalog.WornItem);
+        }
+
+        private static bool OutfitHasHat() { return Catalog.OutfitHat(PhotonNetwork.LocalPlayer) >= 0; }
 
         /// <summary>Returns false if we do not manage this type, so the game should handle the click.</summary>
         public bool OnOptionClicked(CustomizationOption option)
         {
             var type = (LayerType)option.type;
             ImportIfNeeded();
+            // Left out above. They were not wearing a hat of their own, so only what they click now counts.
+            if (type == LayerType.Hat && Layers.Count < Layer.Budget && OutfitHasHat()) LocalLayers.ImportVanilla(new[] { type }, _ => null);
             if (!Edits(type)) return false;
-            bool addCopy = type != LayerType.Hat && (_addCopy || (Keyboard.current != null && Keyboard.current.shiftKey.isPressed));
+            bool addCopy = _addCopy || (Keyboard.current != null && Keyboard.current.shiftKey.isPressed);
             _refresh = true;
             int existing = Layers.FindLastIndex(layer => Is(layer, type, option.name));
             if (Catalog.IsNone(option))
@@ -109,12 +118,6 @@ namespace PeakLayers
             {
                 Layers.RemoveAt(existing);
                 _selected = Layers.FindLastIndex(layer => layer.Type == type);
-            }
-            else if (type == LayerType.Hat && Layers.Exists(layer => layer.Type == type))
-            {
-                // Only one hat at a time. The new one goes where the old one was.
-                _selected = Layers.FindLastIndex(layer => layer.Type == type);
-                Layers[_selected].Item = option.name;
             }
             else if (Layers.Count < Layer.Budget)
             {
@@ -186,10 +189,8 @@ namespace PeakLayers
             if (_scan == null || _outlineFailed) return;
             try
             {
-                // There is only one hat, so that needs no telling apart.
-                bool outlined = HasSelection() && Layers[_selected].Type != LayerType.Hat;
                 bool turning = _pad.Shoulder != 0f || (Mouse.current != null && Mouse.current.rightButton.isPressed);
-                _scan.ShowOutline(PreviewRig(), outlined ? _selected : -1, _dragging || turning || _commitAt >= 0f);
+                _scan.ShowOutline(PreviewRig(), HasSelection() ? _selected : -1, _dragging || turning || _commitAt >= 0f);
             }
             catch (System.Exception e)
             {
@@ -224,10 +225,13 @@ namespace PeakLayers
             SelectHat();
         }
 
-        /// <summary>There is only one hat, so it needs no selecting.</summary>
+        /// <summary>A single hat needs no selecting. Most players wear just one.</summary>
         private void SelectHat()
         {
-            if (Tab == LayerType.Hat && Layers != null) _selected = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
+            if (Tab == LayerType.Hat && Layers != null && Layers.Count(layer => layer.Type == LayerType.Hat) == 1)
+            {
+                _selected = Layers.FindIndex(layer => layer.Type == LayerType.Hat);
+            }
         }
 
         /// <summary>The type of the open tab, or null if it is one we do not handle, such as skin colours.</summary>
@@ -314,7 +318,7 @@ namespace PeakLayers
             {
                 // Coming from the outfit or sash tab, the camera now starts moving in. Dragging has to wait for that.
                 bool canDrag = Tab != null;
-                PortraitScan.Pick? picked = _scan.PickItem(rig, uv, Layers.FindLastIndex(layer => layer.Type == LayerType.Hat));
+                PortraitScan.Pick? picked = _scan.PickItem(rig, uv);
                 if (picked != null) Select(picked.Value.Item);
                 if (canDrag && HasSelection()) Grab(rig, uv, picked);
             }
@@ -344,7 +348,7 @@ namespace PeakLayers
             }
             Layer layer = Layers[_selected];
             LayerRig.Card card = null;
-            if (layer.Type == LayerType.Hat ? rig.HatForcedByOutfit : (card = SelectedCard(rig)) == null) return; // Not shown.
+            if (layer.Type == LayerType.Hat ? !IsHatShown(rig) : (card = SelectedCard(rig)) == null) return; // Not shown.
             _steering = true;
             if (card != null && (_steerMirrored == null || !layer.IsPair())) // Another item can be selected meanwhile.
             {
@@ -385,7 +389,7 @@ namespace PeakLayers
             PassportButton button = _manager.buttons.FirstOrDefault(b => b.button.gameObject == focused);
             CustomizationOption option = button == null ? null : ButtonOption(button);
             // For the others there are no copies, and a click could take something off.
-            if (option == null || !Catalog.IsSupported((LayerType)option.type) || (LayerType)option.type == LayerType.Hat || Catalog.IsNone(option)) return;
+            if (option == null || !Catalog.IsSupported((LayerType)option.type) || Catalog.IsNone(option)) return;
             _addCopy = true;
             try { ExecuteEvents.Execute(focused, new BaseEventData(events), ExecuteEvents.submitHandler); } // With the usual animation and sound.
             finally { _addCopy = false; }
@@ -396,7 +400,7 @@ namespace PeakLayers
             Layer layer = Layers[_selected];
             if (layer.Type == LayerType.Hat)
             {
-                if (rig.HatForcedByOutfit) return; // Do not move a hat that cannot be seen.
+                if (!IsHatShown(rig)) return; // Do not move a hat that could not be found.
                 Vector3 point = Placement.HatHold(Placement.Rotation(layer) * Vector3.up, TowardsCamera(rig, Vector3.zero));
                 _hold = OnPortrait(rig, point, Placement.HatRadius) - uv;
                 HoldHat(rig, uv, layer);
@@ -404,7 +408,7 @@ namespace PeakLayers
             else
             {
                 LayerRig.Card card = SelectedCard(rig);
-                if (card == null) return; // The same goes for items that could not be found.
+                if (card == null) return; // The same goes for other items.
                 _grab = CenterOf(rig, card);
                 _grabMirrored = picked != null ? picked.Value.Mirrored : IsMirroredNearest(rig, layer, _grab, uv);
                 HoldCard(rig, uv, layer);
@@ -456,7 +460,7 @@ namespace PeakLayers
             Layer layer = Layers[_selected];
             if (layer.Type == LayerType.Hat)
             {
-                if (rig.HatForcedByOutfit) return;
+                if (!IsHatShown(rig)) return;
                 Placement.Twist(layer, degrees);
                 if (_dragging) HoldHat(rig, uv, layer);
             }
@@ -472,6 +476,9 @@ namespace PeakLayers
             LayerRig.RebuildFor(null);
             _commitAt = Time.unscaledTime + CommitDelay;
         }
+
+        /// <summary>Whether the selected hat is drawn.</summary>
+        private bool IsHatShown(LayerRig rig) { return rig.Hats.Any(hat => hat.LayerIndex == _selected); }
 
         /// <summary>The selected item's card (for a pair, the unmirrored one), or null if it is not drawn.</summary>
         private LayerRig.Card SelectedCard(LayerRig rig)
@@ -653,8 +660,11 @@ namespace PeakLayers
 
         public void SavePreset(int slot)
         {
-            _refreshPresets = true; // First, so that the page is right even if saving fails.
+            _refresh = _refreshPresets = true; // First, so that the page is right even if saving fails.
             FinishChange();
+            // After changing from an outfit with its own hat, the player's is only imported when a tab opens. Done later, that
+            // would make the look differ from what is saved now.
+            ImportIfNeeded();
             byte[] picture = null;
             if (_scan != null) Plugin.Guard("take a picture of the look", () => picture = _scan.Photograph(PreviewRig()));
             _presets.Save(slot, new Preset(LocalLayers.Look, Wardrobe.Worn(), picture));

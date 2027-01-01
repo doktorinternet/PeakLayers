@@ -52,19 +52,21 @@ Alone:
 15. Overlap mouths with eyes and accessories. Eyes are always over mouths, also while the head turns.
 16. Your ghost and the ending cutscenes show your eyes and mouths. In the final one, scouts scream with the game's own
     mouth, while their eyes and accessories stay.
-17. The hat you already wore looks unchanged after opening the hat tab. Drag it, turn it, and pick another: it takes the old
-    one's place. Take it off and put one on again.
-18. Move the propeller, wizard and jester hats, and a cap whose colour comes from the outfit. All of them move, and the cap
-    still changes with the outfit.
-19. Wear a bundled-up outfit. Its hood sits normally and cannot be dragged. Your own hat returns with another outfit.
-20. In first person a moved hat is not in view, and its shadow on the ground is moved too. Without a hat there is no hat shadow.
-21. Your moved hat shows in the ending cutscenes and when you look like a chicken. Take off the hat and restart: you still have
-    none, and the log has no errors.
+17. The hat you already wore looks unchanged after opening the hat tab. Drag it, turn it, and pick another: both are
+    worn. Add a copy with Shift+click. Select, move, turn, reset and remove each on its own, on the portrait and in the list.
+18. Wear two each of the propeller, wizard and jester hats, and of a cap whose colour comes from the outfit. All of them move, both
+    propellers look right, and both caps change with the outfit.
+19. Wear a bundled-up outfit. Its hood sits normally and cannot be dragged, and the hats you picked show with it. Without a saved
+    look, opening the passport in that outfit adds no hat. After changing outfit, your hat is in the list.
+20. In first person none of several hats is in view, and each has its shadow on the ground. Without a hat there is no hat shadow.
+21. Several moved hats show in the ending cutscenes and when you look like a chicken, copies too. They hide as a zombie like one
+    does. Take off all hats and restart: you still have none, and the log has no errors.
 
 22. The list page slides in and out with the passport and matches its margins, font, colours and sounds. The help on the
     passport's upper page changes with the tab. List items rise when hovered, and do not move when clicked.
 23. Click items of every type in the list and on the portrait, also where they overlap and from the skin and outfit tabs. The
     right one is selected and its tab opens. Clicking an eye under a hat's brim picks the hat.
+    Where hats overlap, the one in front is picked.
 24. Move items up and down, reset and remove them from the list. Buttons that do nothing are greyed out.
 25. Wear 32 items. The list has pages, its arrows work, and it says it is full.
 26. Try 16:9, 16:10, 4:3 and ultrawide. The page covers nothing of the passport, and dragging still follows the cursor.
@@ -105,11 +107,11 @@ Favorites:
 43. Change something, such as an item's place, the order, the skin, the outfit, the sash or the medal. The border goes away.
     Change it back: it returns.
 44. Click another favorite without unsaved changes: you wear it at once, without a warning. Portrait, list, buttons of the open
-    tab, and your character all show it, including the order of the list. Nothing stays selected, except a hat on the hat tab.
+    tab, and your character all show it, including the order of the list. Nothing stays selected, except a single hat on the hat tab.
 45. With unsaved changes you are warned first. "Cancel" changes nothing, "Wear it" goes on. Changing tab takes the warning away.
 46. Save five. The page says it is full. Replace one and delete one; neither happens with one click, and a double click on
     the one to delete leaves its spot free.
-47. Save and wear looks without a hat, without anything on, and with a bundled-up outfit, which brings its own hat.
+47. Save and wear looks with several hats, also copies of one, without a hat, without anything on, and with a bundled-up outfit, which brings its own hat.
 48. Restart the game. All favorites are there, and so is the look you wore.
 49. Break one of the files in `BepInEx/config/PeakLayers`. That spot is free, a `.bad` copy is kept, and the others still work.
 50. Do all of this with a controller. After a warning "Cancel" has the focus, and it never jumps to the passport's first item.
@@ -127,7 +129,7 @@ Loading:
 With a second player:
 
 55. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
-56. Join in both orders. Nobody loses their accessories.
+56. Join in both orders. Nobody loses their accessories or hats.
 57. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
     your hat: they see none, also when they join later, and nothing breaks for them. Take off all eyes and mouths: they see
     the last ones you wore.

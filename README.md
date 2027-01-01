@@ -2,15 +2,15 @@
 
 Finally we can make biblically accurate scouts!
 
-This [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod enables wearing several accessories, eyes and mouths at once and
-dragging them, and your hat, anywhere around your scout's head. Inspired by the character creator in ROUNDS.
+This [PEAK](https://store.steampowered.com/app/3527290/PEAK/) mod enables wearing several accessories, eyes, mouths and hats at once and
+dragging them anywhere around your scout's head. Inspired by the character creator in ROUNDS.
 
 ![The passport with the list of worn items on the left, and a strawberry scout covered in face paint](https://raw.githubusercontent.com/doktorinternet/PeakLayers/main/docs/passport.jpg)
 
 ## Features
 
-- **Stack items:** wear up to 32 accessories, pairs of eyes and mouths at once, including several copies of the same one
-- **Place them anywhere:** drag and rotate each item, and your hat, all the way around the head
+- **Stack items:** wear up to 32 accessories, pairs of eyes, mouths and hats at once, including several copies of the same one
+- **Place them anywhere:** drag and rotate each item all the way around the head
 - **Item list:** a page beside the passport, in the game's own style, shows everything you wear and lets you sort it
 - **Controller support:** build a whole look with a controller, or with mouse and keyboard
 - **Multiplayer:** players with the mod see each other's full look, and everyone else sees a normal scout
@@ -55,16 +55,16 @@ top of each group is drawn on top.
 The selected item moves and rotates the same way wherever the mouse is on the portrait. If it is on the far side of the head,
 dragging moves it as if you turned a globe: drag right and it comes into view from the left. The scout holds still while you drag.
 
-The selected item is outlined on the portrait, except the hat. Copies of an item are numbered in the order you added them.
+The selected item is outlined on the portrait. Copies of an item are numbered in the order you added them.
 The controls are explained at the top of the passport.
 
 Eyes come in pairs: move or rotate one eye and the other mirrors it. Dragging beside them
 moves the one nearest to the mouse. A pair counts as one item. Accessories are drawn over
 eyes and eyes over mouths, except the few accessories that the game itself puts under them.
 
-You wear one hat at a time. Clicking another replaces it in the same place, and clicking the one you wear takes it off. Drag to
-tilt it and scroll to turn it. An outfit that comes with its own hat shows that one, in its normal position. Ghosts have no
-hats, as in the normal game.
+Drag a hat to tilt it and scroll to turn it. Hats are solid, so their order in the list does not change how they overlap. It only
+decides which one players without the mod see: the top one. An outfit that comes with its own hat shows that one in its normal
+position, along with the hats you picked. Ghosts have no hats, as in the normal game.
 
 ### Favorites
 
@@ -108,8 +108,8 @@ layers stay saved for a version of the mod that works again. The details are in 
 
 ## Multiplayer
 
-Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes, top mouth and hat in
-their normal positions, and look normal to you. If you take off your hat they see none, but after taking off all eyes or all
+Everyone who should see your layers needs the mod. Players without it see your top accessory, top pair of eyes, top mouth and top hat in
+their normal positions, and look normal to you. If you take off all hats they see none, but after taking off all eyes or all
 mouths they still see the last one you wore, since the game cannot show a face without them. If you use an item from a cosmetic pack that someone else lacks, they miss only
 that item.
 
@@ -123,6 +123,7 @@ Sharing looks has been tried with two players. These parts are built, but nobody
 - How moved eyes look to others when you pass out
 - Whether your look comes back for others when you are revived
 - Whether your items hide for others when you become a skeleton
+- How several hats look to others
 
 ### Known problem in the game
 
