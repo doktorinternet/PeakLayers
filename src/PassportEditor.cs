@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -9,8 +11,9 @@ using Zorro.ControllerSupport;
 
 namespace PeakLayers
 {
-    /// <summary>Editing in the passport: drag items on the portrait, and manage them in the list of <see cref="PassportPage"/>.</summary>
-    internal sealed class PassportEditor : MonoBehaviour, PassportPage.IActions
+    /// <summary>Editing in the passport: drag items on the portrait, manage them in the list of <see cref="PassportPage"/>, and
+    /// keep whole looks in <see cref="PresetPage"/>.</summary>
+    internal sealed class PassportEditor : MonoBehaviour, PassportPage.IActions, PresetPage.IActions
     {
         private const float RollPerNotch = 5f;
         private const float CommitDelay = 0.4f; // After rotating, or moving with a controller, which have no clear end.
@@ -28,6 +31,10 @@ namespace PeakLayers
         private bool _paused; // The scout's animation.
         private float _idleSpeed; // What it was before.
         private PassportPage _page; // Null if the passport did not have the layout we know.
+        private PresetPage _presetPage; // The same goes for this.
+        private PassportLayout _layout; // Null if there is neither.
+        private PresetStore _presets;
+        private bool _refreshPresets; // Something changed that decides whether the look is saved.
         private PortraitScan _scan; // Null if the portrait was not found.
         private bool _outlineFailed;
         private LayerType? _reordering; // The type being reordered by dragging in the list.
@@ -65,6 +72,13 @@ namespace PeakLayers
             else _scan = new PortraitScan(_manager.dummyCamera, _portrait);
             // Now, while the buttons to clone are still untouched by any animation.
             Plugin.Guard("add the item list to the passport", () => _page = new PassportPage(_manager, this));
+            Plugin.Guard("add the favorites to the passport", () =>
+            {
+                _presets = new PresetStore(Path.Combine(Paths.ConfigPath, "PeakLayers"));
+                _presetPage = new PresetPage(_manager, _presets, this, png => _scan?.LoadPhotograph(png));
+            });
+            PassportKit kit = _page?.Kit ?? _presetPage?.Kit;
+            if (kit != null) _layout = new PassportLayout(kit);
         }
 
         // ---- Called from patches ----
@@ -119,6 +133,8 @@ namespace PeakLayers
 
         public static void Highlight(PassportManager manager)
         {
+            // The game calls this after every click, also on a skin or outfit.
+            if (manager.TryGetComponent(out PassportEditor editor)) editor._refreshPresets = true;
             var type = (LayerType)manager.activeType;
             if (!Catalog.IsSupported(type) || !Edits(type)) return;
             foreach (PassportButton button in manager.buttons)
@@ -154,7 +170,9 @@ namespace PeakLayers
             if (Mouse.current != null && _portrait != null) HandleMouse(Mouse.current);
             HandlePad();
             if (_commitAt >= 0f && !_dragging && Time.unscaledTime >= _commitAt) CommitNow(); // A drag saves when it ends.
+            _layout?.Fit(_page?.Kit, _presetPage?.Kit);
             if (_page != null) UpdatePage();
+            if (_presetPage != null && _refreshPresets) UpdatePresets();
         }
 
         // After the game's animations.
@@ -182,7 +200,11 @@ namespace PeakLayers
             }
         }
 
-        private void OnDestroy() { _scan?.Destroy(); }
+        private void OnDestroy()
+        {
+            _scan?.Destroy();
+            _presetPage?.Destroy();
+        }
 
         private void OnTabChanged()
         {
@@ -195,10 +217,16 @@ namespace PeakLayers
             }
             _open = _manager.isOpen;
             _tab = _manager.activeType;
-            _refresh = true;
+            _refresh = _refreshPresets = true;
+            _presetPage?.Cancel();
             // The selection stays if that is what opened the tab.
             if (!HasSelection() || Layers[_selected].Type != Tab) _selected = -1;
-            // There is only one hat, so it needs no selecting.
+            SelectHat();
+        }
+
+        /// <summary>There is only one hat, so it needs no selecting.</summary>
+        private void SelectHat()
+        {
             if (Tab == LayerType.Hat && Layers != null) _selected = Layers.FindLastIndex(layer => layer.Type == LayerType.Hat);
         }
 
@@ -209,7 +237,6 @@ namespace PeakLayers
         {
             try
             {
-                _page.Fit();
                 GamepadType? pad = EditorPad.InUse ? InputHandler.GetGamepadType() : (GamepadType?)null;
                 if (pad != _helpFor) _refresh = true;
                 _helpFor = pad;
@@ -224,6 +251,20 @@ namespace PeakLayers
                 Plugin.Log.LogError("Removed the item list from the passport: " + e);
                 _page.Destroy();
                 _page = null;
+                _layout.Refit();
+            }
+        }
+
+        private void UpdatePresets()
+        {
+            _refreshPresets = false;
+            try { _presetPage.Refresh(_presets.FindWorn()); }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogError("Removed the favorites from the passport: " + e);
+                _presetPage.Destroy();
+                _presetPage = null;
+                _layout.Refit();
             }
         }
 
@@ -468,6 +509,7 @@ namespace PeakLayers
         {
             _dragging = false;
             _commitAt = -1f;
+            _refreshPresets = true;
             LocalLayers.Commit();
         }
 
@@ -599,6 +641,44 @@ namespace PeakLayers
             VanillaLook.Store(type);
             _manager.dummy.UpdateDummy();
             Highlight(_manager);
+        }
+
+        // ---- Favorites ----
+
+        public bool IsUnsaved()
+        {
+            FinishChange();
+            return _presets.FindWorn() < 0;
+        }
+
+        public void SavePreset(int slot)
+        {
+            _refreshPresets = true; // First, so that the page is right even if saving fails.
+            FinishChange();
+            byte[] picture = null;
+            if (_scan != null) Plugin.Guard("take a picture of the look", () => picture = _scan.Photograph(PreviewRig()));
+            _presets.Save(slot, new Preset(LocalLayers.Look, Wardrobe.Worn(), picture));
+        }
+
+        public void DeletePreset(int slot)
+        {
+            _refreshPresets = true;
+            _presets.Delete(slot);
+        }
+
+        public void WearPreset(int slot)
+        {
+            Preset preset = _presets[slot];
+            FinishChange();
+            _selected = -1;
+            LocalLayers.Replace(preset.Look);
+            Wardrobe.Wear(preset.Wardrobe);
+            VanillaLook.StoreAll();
+            SelectHat();
+            _manager.SetButtons(); // Marks what is worn now.
+            _manager.medalButton.border.color = Wardrobe.HasMedal ? _manager.activeBorderColor : _manager.inactiveBorderColor;
+            _manager.dummy.UpdateDummy();
+            _refresh = _refreshPresets = true;
         }
     }
 }

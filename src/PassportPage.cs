@@ -5,7 +5,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
-using UnityEngine.UI.ProceduralImage;
 using Object = UnityEngine.Object;
 
 namespace PeakLayers
@@ -39,66 +38,17 @@ namespace PeakLayers
             public TextMeshProUGUI Name;
         }
 
-        /// <summary>
-        /// Moves a row up a little when hovered, and lets it be dragged to another place in its group. Replaces the
-        /// button's own animation, which also tilts and bounces on every click; too much for something this wide.
-        /// </summary>
-        private sealed class RowInput : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler,
-            IBeginDragHandler, IDragHandler, IEndDragHandler
+        /// <summary>Lets a row be dragged to another place in its group.</summary>
+        private sealed class RowDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
         {
-            private const float Lift = 2.5f;
-            private const float Speed = 30f;
-
             private PassportPage _page;
             private Row _row;
-            private RectTransform _box;
-            private Shadow _shadow;
-            private SFX_PlayOneShot _hoverSound;
-            private bool _hovered;
-            private bool _focused; // By keyboard or controller. A click also selects, but should not raise.
             private bool _dragging;
 
-            public void Init(PassportPage page, Row row, RectTransform box)
+            public void Init(PassportPage page, Row row)
             {
                 _page = page;
                 _row = row;
-                _box = box;
-                _shadow = box.GetComponent<Shadow>();
-                _hoverSound = Sound(transform, "SFX Hover (1)");
-            }
-
-            public void OnPointerEnter(PointerEventData data)
-            {
-                _hovered = true;
-                PlayHover();
-            }
-
-            public void OnPointerExit(PointerEventData data) { _hovered = false; }
-
-            public void OnSelect(BaseEventData data)
-            {
-                _focused = !(data is PointerEventData);
-                if (_focused) PlayHover();
-            }
-
-            public void OnDeselect(BaseEventData data) { _focused = false; }
-
-            private void PlayHover()
-            {
-                if (_hoverSound != null) _hoverSound.Play();
-            }
-
-            private void OnDisable() { _hovered = _focused = false; }
-
-            private void Update()
-            {
-                float target = _hovered || _focused ? Lift : 0f;
-                float y = Mathf.MoveTowards(_box.anchoredPosition.y, target, Speed * Time.unscaledDeltaTime);
-                if (y == _box.anchoredPosition.y) return;
-                _box.anchoredPosition = new Vector2(_box.anchoredPosition.x, y);
-                if (_shadow == null) return;
-                _shadow.enabled = y > 0f;
-                _shadow.effectDistance = new Vector2(0f, -y / _box.localScale.y);
             }
 
             public void OnBeginDrag(PointerEventData data)
@@ -122,18 +72,9 @@ namespace PeakLayers
             }
         }
 
-        private sealed class TextButton
-        {
-            public Button Button;
-            public TextMeshProUGUI Text;
-        }
-
         // In canvas units: the passport's canvas is always 720 high.
         private const float Width = 240f;
-        private const float Edge = 15f; // The blue cover showing around the paper.
-        private const float Gap = 7f; // Around the page.
-        private const float DotsMargin = 10f; // The dotted area within the paper, as on the passport.
-        private const float Padding = 20f; // So the contents keep a margin within the dotted area.
+        private const float Padding = PassportKit.Padding;
         private const float RowHeight = 27f;
         private const float RowPitch = 29f;
         private const float HeadingHeight = 24f;
@@ -141,19 +82,10 @@ namespace PeakLayers
         private const float TitleHeight = 26f;
         private const float ActionHeight = 26f;
         private const float ArrowsHeight = 30f;
-        private const float MinScale = 0.5f;
-
-        // The passport button's hover animation keeps setting its box to about this size.
-        private const float AnimatedBox = 60f;
-        private const float VanillaBoxScale = 0.85f;
 
         private readonly PassportManager _manager;
         private readonly IActions _actions;
-        private readonly RectTransform _canvas;
-        private readonly RectTransform _passport; // Everything that slides in when the passport opens.
-        private readonly float _passportX;
-        private readonly float _passportHalfWidth;
-        private readonly List<Object> _created = new List<Object>();
+        private readonly PassportKit _kit;
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<TextMeshProUGUI> _headings = new List<TextMeshProUGUI>();
         private readonly RectTransform _root;
@@ -161,17 +93,14 @@ namespace PeakLayers
         private readonly TextMeshProUGUI _count;
         private readonly TextMeshProUGUI _helpLeft;
         private readonly TextMeshProUGUI _helpRight;
-        private readonly string _accent;
-        private readonly TextButton _up;
-        private readonly TextButton _down;
-        private readonly TextButton _reset;
-        private readonly TextButton _remove;
+        private readonly PassportKit.TextButton _up;
+        private readonly PassportKit.TextButton _down;
+        private readonly PassportKit.TextButton _reset;
+        private readonly PassportKit.TextButton _remove;
         private readonly GameObject _previous;
         private readonly GameObject _next;
         private readonly TextMeshProUGUI _previousNumber;
         private readonly TextMeshProUGUI _nextNumber;
-        private readonly Color _textColor;
-        private float _fittedWidth = -1f;
         private int _page;
         private int _selected = -1;
 
@@ -179,30 +108,15 @@ namespace PeakLayers
         {
             _manager = manager;
             _actions = actions;
+            _kit = new PassportKit(manager);
             try
             {
-                Canvas canvas = Need(manager.buttons[0].GetComponentInParent<Canvas>(true), "canvas");
-                _canvas = (RectTransform)canvas.transform;
-                _passport = Child(_canvas, "Panel");
-                RectTransform paper = Child(_passport, "Panel");
-                RectTransform cover = Child(_passport, "BG (3)");
-                RectTransform topStrip = Child(_passport, "BG (1)");
-                Color paperColor = Need(Child(paper, "BG").GetComponent<Image>(), "paper").color;
-                _textColor = Need(manager.nameText, "text").color;
-                // The blue of the labels next to it, such as "Name".
-                Transform title = manager.nameText.transform.parent.Find("Title");
-                _accent = ColorUtility.ToHtmlStringRGB(title != null && title.TryGetComponent(out TextMeshProUGUI blue)
-                    ? blue.color : new Color(0.33f, 0.59f, 0.87f));
-                _passportX = _passport.anchoredPosition.x;
-                _passportHalfWidth = cover.rect.width / 2f;
-
-                float height = paper.rect.height;
-                float middle = paper.anchoredPosition.y + (0.5f - paper.pivot.y) * height;
-                _root = CreateSheet("PeakLayers page", new Vector2(1f, 0.5f), new Vector2(Width, height), middle);
+                float height = _kit.Height;
+                _root = _kit.CreatePage("PeakLayers page", Width, left: true);
 
                 float inner = Width - 2f * Padding;
-                Text(_root, "Worn items", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Left);
-                _count = Text(_root, "", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Right);
+                _kit.Text(_root, "Worn items", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Left);
+                _count = _kit.Text(_root, "", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Right);
 
                 float actionsTop = height - Padding - ActionHeight;
                 float arrowsTop = actionsTop - ArrowsHeight;
@@ -210,7 +124,7 @@ namespace PeakLayers
                 _rowsHeight = arrowsTop - rowsTop;
                 // As many as could ever fit, so scrolling through pages creates nothing.
                 for (float y = HeadingHeight; y + RowPitch <= _rowsHeight; y += RowPitch) _rows.Add(CreateRow(inner));
-                for (int i = 0; i < _rows.Count; i++) _headings.Add(Text(_root, "", 13f, Padding, 0f, inner, HeadingHeight - HeadingGap, TextAlignmentOptions.BottomLeft));
+                for (int i = 0; i < _rows.Count; i++) _headings.Add(_kit.Text(_root, "", 13f, Padding, 0f, inner, HeadingHeight - HeadingGap, TextAlignmentOptions.BottomLeft));
 
                 const float between = 4f;
                 float each = (inner - 3f * between) / 4f;
@@ -219,19 +133,12 @@ namespace PeakLayers
                 _reset = CreateAction("Reset", 2, () => _actions.ResetPlacement(_selected));
                 _remove = CreateAction("Remove", 3, () => _actions.Remove(_selected));
 
-                TextButton CreateAction(string text, int column, Action action)
+                PassportKit.TextButton CreateAction(string text, int column, Action action)
                 {
-                    PassportButton button = CreateButton(text, each, ActionHeight, () =>
+                    return _kit.CreateTextButton(_root, text, 12f, Padding + column * (each + between), actionsTop, each, ActionHeight, () =>
                     {
                         if (_selected >= 0) action();
                     });
-                    Put((RectTransform)button.transform, Padding + column * (each + between), actionsTop, each, ActionHeight);
-                    button.icon.gameObject.SetActive(false);
-                    button.lockedIcon.gameObject.SetActive(false);
-                    TextMeshProUGUI label = ButtonText(button, text, 12f, ActionHeight, 0f, TextAlignmentOptions.Center);
-                    var created = new TextButton { Button = button.button, Text = label };
-                    Object.DestroyImmediate(button);
-                    return created;
                 }
 
                 _previous = CreateArrow(manager.buttonPrev, -1, 60f, out _previousNumber);
@@ -239,7 +146,7 @@ namespace PeakLayers
 
                 GameObject CreateArrow(GameObject source, int step, float x, out TextMeshProUGUI number)
                 {
-                    GameObject arrow = Object.Instantiate(Need(source, "page button"), _root);
+                    GameObject arrow = Object.Instantiate(PassportKit.Need(source, "page button"), _root);
                     arrow.name = "PeakLayers " + source.name;
                     var rect = (RectTransform)arrow.transform;
                     rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
@@ -247,67 +154,28 @@ namespace PeakLayers
                     rect.localScale = Vector3.one * 0.55f;
                     PassportButton unused = arrow.GetComponent<PassportButton>();
                     if (unused != null) Object.DestroyImmediate(unused);
-                    OnClick(Need(arrow.GetComponent<Button>(), "page button"), () =>
+                    PassportKit.OnClick(PassportKit.Need(arrow.GetComponent<Button>(), "page button"), () =>
                     {
                         _page += step;
                         KeepFocus(ShowRows);
                     });
-                    number = Need(arrow.GetComponentInChildren<TextMeshProUGUI>(true), "page number");
+                    number = PassportKit.Need(arrow.GetComponentInChildren<TextMeshProUGUI>(true), "page number");
                     return arrow;
                 }
 
                 // Only the lowest part of the passport's upper page is on screen, at any resolution.
                 const float margin = 22f, helpHeight = 62f;
-                float helpTop = topStrip.rect.height - 14f - helpHeight;
-                float half = topStrip.rect.width / 2f - margin;
+                float helpTop = _kit.TopStrip.rect.height - 14f - helpHeight;
+                float half = _kit.TopStrip.rect.width / 2f - margin;
                 _helpLeft = CreateHelp(margin);
                 _helpRight = CreateHelp(margin + half);
 
                 TextMeshProUGUI CreateHelp(float x)
                 {
-                    TextMeshProUGUI help = Text(topStrip, "", 14f, x, helpTop, half, helpHeight, TextAlignmentOptions.TopLeft);
+                    TextMeshProUGUI help = _kit.Text(_kit.TopStrip, "", 14f, x, helpTop, half, helpHeight, TextAlignmentOptions.TopLeft);
                     help.richText = true;
-                    _created.Add(help.gameObject);
+                    _kit.Own(help.gameObject);
                     return help;
-                }
-
-                // A blank page in the style of the passport.
-                RectTransform CreateSheet(string name, Vector2 pivot, Vector2 size, float y)
-                {
-                    var sheetRoot = new GameObject(name, typeof(RectTransform)) { layer = _passport.gameObject.layer };
-                    _created.Add(sheetRoot);
-                    var rect = (RectTransform)sheetRoot.transform;
-                    rect.SetParent(_passport, false);
-                    rect.pivot = pivot;
-                    rect.sizeDelta = size;
-                    rect.anchoredPosition = new Vector2(0f, y);
-
-                    Stretch(Object.Instantiate(cover, rect), Edge);
-                    RectTransform sheet = Object.Instantiate(topStrip, rect);
-                    Stretch(sheet, 0f);
-                    foreach (RectTransform child in sheet.Cast<RectTransform>().ToArray())
-                    {
-                        if (!child.name.StartsWith("Dots")) Object.DestroyImmediate(child.gameObject);
-                    }
-                    // The dots are tiled, so their own corners cannot be rounded. Clip them, as the passport does.
-                    RectTransform clip = Object.Instantiate(sheet, sheet);
-                    foreach (RectTransform child in sheet.Cast<RectTransform>().ToArray())
-                    {
-                        if (child != clip) Object.DestroyImmediate(child.gameObject);
-                    }
-                    Stretch(clip, -DotsMargin);
-                    foreach (RectTransform dots in clip) Stretch(dots, 0f);
-                    clip.gameObject.AddComponent<Mask>();
-                    Style(sheet, 14f);
-                    Style(clip, 10f);
-
-                    void Style(RectTransform part, float radius)
-                    {
-                        part.GetComponent<Image>().color = paperColor;
-                        FreeModifier corners = part.GetComponent<FreeModifier>();
-                        if (corners != null) corners.Radius = Vector4.one * radius;
-                    }
-                    return rect;
                 }
             }
             catch
@@ -317,33 +185,10 @@ namespace PeakLayers
             }
         }
 
-        public void Destroy()
-        {
-            foreach (Object created in _created)
-            {
-                if (created != null) Object.Destroy(created);
-            }
-            _created.Clear();
-            if (_passport != null) _passport.anchoredPosition = new Vector2(_passportX, _passport.anchoredPosition.y);
-        }
+        /// <summary>For <see cref="PassportLayout"/>.</summary>
+        public PassportKit Kit => _kit;
 
-        /// <summary>
-        /// Makes room for the page. On screens narrower than 16:9 the passport moves aside, and on very narrow ones the
-        /// page shrinks as well.
-        /// </summary>
-        public void Fit()
-        {
-            float width = _canvas.rect.width;
-            if (width == _fittedWidth) return;
-            _fittedWidth = width;
-            const float needed = Width + 2f * Edge + 2f * Gap;
-            float free = width - 2f * _passportHalfWidth; // Left and right together.
-            float scale = Mathf.Clamp(free / needed, MinScale, 1f);
-            float shift = Mathf.Max(0f, needed * scale - free / 2f);
-            _passport.anchoredPosition = new Vector2(_passportX + shift, _passport.anchoredPosition.y);
-            _root.localScale = new Vector3(scale, scale, 1f);
-            _root.anchoredPosition = new Vector2(-_passportHalfWidth - (Gap + Edge) * scale, _root.anchoredPosition.y);
-        }
+        public void Destroy() { _kit.Destroy(); }
 
         /// <param name="tab">The open tab's type, or null if it is not one for items.</param>
         /// <param name="selected">Index of the selected item, or -1. The list turns to its page.</param>
@@ -380,10 +225,10 @@ namespace PeakLayers
                 if (page >= 0) _page = page;
             }
             _count.text = items.Count >= Layer.Budget ? $"Full: {items.Count}/{Layer.Budget}" : $"{items.Count}/{Layer.Budget}";
-            Enable(_up, selected >= 0 && ItemList.Neighbour(items, selected, true) >= 0);
-            Enable(_down, selected >= 0 && ItemList.Neighbour(items, selected, false) >= 0);
-            Enable(_reset, selected >= 0);
-            Enable(_remove, selected >= 0);
+            _kit.Enable(_up, selected >= 0 && ItemList.Neighbour(items, selected, true) >= 0);
+            _kit.Enable(_down, selected >= 0 && ItemList.Neighbour(items, selected, false) >= 0);
+            _kit.Enable(_reset, selected >= 0);
+            _kit.Enable(_remove, selected >= 0);
             ShowRows();
         }
 
@@ -497,8 +342,7 @@ namespace PeakLayers
             _helpRight.text = "<line-height=20>" + right;
         }
 
-        /// <summary>Makes words stand out by colour. Never use bold: the game's font is almost unreadable then.</summary>
-        private string Accent(string text) { return $"<color=#{_accent}>{text}</color>"; }
+        private string Accent(string text) { return _kit.Accent(text); }
 
         private void BeginRowDrag(Row row)
         {
@@ -550,143 +394,26 @@ namespace PeakLayers
         private Row CreateRow(float width)
         {
             var row = new Row();
-            PassportButton button = CreateButton("row", width, RowHeight, () => _actions.Select(row.Item));
-            Put((RectTransform)button.transform, Padding, 0f, width, RowHeight);
+            PassportButton button = _kit.CreateButton(_root, "row", width, RowHeight, () => _actions.Select(row.Item));
+            PassportKit.Put((RectTransform)button.transform, Padding, 0f, width, RowHeight);
             foreach (RawImage image in new[] { button.icon, button.lockedIcon })
             {
                 RectTransform rect = image.rectTransform;
                 rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
-                rect.sizeDelta = Vector2.one * (AnimatedBox - 10f);
+                rect.sizeDelta = Vector2.one * (PassportKit.AnimatedBox - 10f);
                 rect.anchoredPosition = new Vector2(8f, 0f);
             }
             row.Button = button.button;
-            // Instead of the button's own animation.
-            row.Button.transition = Selectable.Transition.None;
-            Animator animator = button.GetComponent<Animator>();
-            if (animator != null) animator.enabled = false;
-            button.gameObject.AddComponent<RowInput>().Init(this, row, Child(button.transform, "Box"));
-            SFX_PlayOneShot clickSound = Sound(button.transform, "SFX Click");
-            if (clickSound != null) row.Button.onClick.AddListener(clickSound.Play);
+            PassportKit.ReplaceAnimation(button);
+            button.gameObject.AddComponent<RowDrag>().Init(this, row);
             row.Icon = button.icon;
             row.Unknown = button.lockedIcon;
             row.Border = button.border;
             row.EyeMaterial = button.eyeMaterial;
-            row.Name = ButtonText(button, "", 14f, RowHeight, 32f, TextAlignmentOptions.Left);
+            row.Name = _kit.ButtonText(button, "", 14f, RowHeight, 32f, TextAlignmentOptions.Left);
             Object.DestroyImmediate(button);
             return row;
         }
 
-        /// <summary>
-        /// Clones one of the passport's item buttons and gives it another shape. Its animations set the size of "Box" on
-        /// every state change, so scale that to the wanted height, and let its anchors add the width that is missing.
-        /// The caller destroys the returned component, which would otherwise act as a button for picking items.
-        /// </summary>
-        private PassportButton CreateButton(string name, float width, float height, Action action)
-        {
-            PassportButton button = Object.Instantiate(_manager.buttons[0], _root);
-            button.name = "PeakLayers " + name;
-            float scale = height / AnimatedBox;
-            RectTransform box = Child(button.transform, "Box");
-            box.anchorMin = new Vector2(0f, 0.5f);
-            box.anchorMax = new Vector2(1f, 0.5f);
-            box.localScale = new Vector3(scale, scale, 1f);
-            box.sizeDelta = Vector2.one * AnimatedBox;
-            RectTransform clickable = Child(button.transform, "Interactable");
-            clickable.localScale = Vector3.one;
-            clickable.sizeDelta = new Vector2(width, height);
-            // Square, and its size is animated too. The passport's page buttons switch it off the same way.
-            Transform flash = box.Find("Flash");
-            if (flash != null && flash.TryGetComponent(out Graphic graphic)) graphic.enabled = false;
-            // Keep the border as thick as on the passport's own buttons.
-            if (Need(button.border, "border") is ProceduralImage border) border.BorderWidth *= VanillaBoxScale / scale;
-            OnClick(Need(button.button, "button"), action);
-            button.gameObject.SetActive(true);
-            return button;
-        }
-
-        /// <summary>Places a button made by <see cref="CreateButton"/>, from the top left of the page.</summary>
-        private static void Put(RectTransform rect, float x, float y, float width, float height)
-        {
-            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.localScale = Vector3.one;
-            // "Box" is this much plus AnimatedBox wide, and then scaled down.
-            rect.sizeDelta = new Vector2(width * AnimatedBox / height - AnimatedBox, height);
-            rect.anchoredPosition = new Vector2(x + width / 2f, -(y + height / 2f));
-        }
-
-        private static void OnClick(Button button, Action action)
-        {
-            button.onClick = new Button.ButtonClickedEvent(); // Drops the game's own, which is part of the clone.
-            button.onClick.AddListener(() => Plugin.Guard("handle a click on the item list", action));
-        }
-
-        /// <summary>Text inside a button, so it moves along when the button is animated.</summary>
-        private TextMeshProUGUI ButtonText(PassportButton button, string value, float size, float height, float left, TextAlignmentOptions alignment)
-        {
-            float scale = height / AnimatedBox;
-            TextMeshProUGUI text = Text(Child(button.transform, "Box"), value, size / scale, 0f, 0f, 0f, 0f, alignment);
-            RectTransform rect = text.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(left / scale, 0f);
-            rect.offsetMax = new Vector2(left > 0f ? -8f : 0f, 0f);
-            return text;
-        }
-
-        private TextMeshProUGUI Text(RectTransform parent, string value, float size, float x, float y, float width, float height, TextAlignmentOptions alignment)
-        {
-            TextMeshProUGUI text = Object.Instantiate(_manager.nameText, parent);
-            text.name = "PeakLayers text";
-            text.text = value;
-            text.enableAutoSizing = false;
-            text.fontSize = size;
-            text.alignment = alignment;
-            text.margin = Vector4.zero;
-            text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.overflowMode = TextOverflowModes.Ellipsis;
-            text.raycastTarget = false; // Clicks belong to the button around it.
-            RectTransform rect = text.rectTransform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-            rect.localScale = Vector3.one;
-            rect.localRotation = new Quaternion(0f, 0f, 0f, 1f);
-            rect.sizeDelta = new Vector2(width, height);
-            rect.anchoredPosition = new Vector2(x, -y);
-            text.gameObject.SetActive(true);
-            return text;
-        }
-
-        private void Enable(TextButton button, bool enabled)
-        {
-            button.Button.interactable = enabled;
-            button.Text.color = enabled ? _textColor : new Color(_textColor.r, _textColor.g, _textColor.b, 0.7f);
-        }
-
-        private static void Stretch(RectTransform rect, float beyond)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = Vector2.one * (2f * beyond);
-        }
-
-        /// <summary>One of a button's sounds, or null. Its animations play them by switching these objects on.</summary>
-        private static SFX_PlayOneShot Sound(Transform button, string name)
-        {
-            Transform found = button.Find(name);
-            return found != null ? found.GetComponent<SFX_PlayOneShot>() : null;
-        }
-
-        private static RectTransform Child(Transform parent, string name)
-        {
-            return Need(parent.Find(name) as RectTransform, parent.name + "/" + name);
-        }
-
-        private static T Need<T>(T found, string what) where T : Object
-        {
-            if (found == null) throw new InvalidOperationException("The passport has no " + what + "; its layout may have changed");
-            return found;
-        }
     }
 }

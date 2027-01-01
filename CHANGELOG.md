@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Save up to five favorites, with skin and outfit, and change between them in the passport
+
 ## 1.0.0
 
 First release, made for PEAK 3.2.0.

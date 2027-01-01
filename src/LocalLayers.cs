@@ -35,6 +35,13 @@ namespace PeakLayers
             if (changed) Commit();
         }
 
+        /// <summary>Wears another look. It must not be shared with anything else, since it gets edited.</summary>
+        public static void Replace(Look look)
+        {
+            Look = look;
+            Commit();
+        }
+
         /// <summary>Redraws, saves and tells listeners. Call once per finished change, not every frame of a drag.</summary>
         public static void Commit()
         {

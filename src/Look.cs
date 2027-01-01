@@ -60,5 +60,18 @@ namespace PeakLayers
         {
             return Items.FindLast(layer => layer.Type == type && usable(layer));
         }
+
+        /// <summary>
+        /// Whether both look the same. Between types the order in the list has no effect, so only that within each counts.
+        /// </summary>
+        public bool SameAs(Look other)
+        {
+            if (Items.Count != other.Items.Count || !_edited.SetEquals(other._edited)) return false;
+            // Sorting this way keeps the order within a type.
+            return Items.OrderBy(l => l.Type).Zip(other.Items.OrderBy(l => l.Type), (a, b) => a.Type == b.Type && a.Item == b.Item
+                && SameAngle(a.Yaw, b.Yaw) && SameAngle(a.Pitch, b.Pitch) && SameAngle(a.Roll, b.Roll)).All(same => same);
+        }
+
+        private static bool SameAngle(float a, float b) { return Math.Abs(Placement.WrapDegrees(a - b)) < 0.01f; }
     }
 }
