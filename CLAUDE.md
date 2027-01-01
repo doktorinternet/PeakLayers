@@ -33,6 +33,20 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 - Keep the README's features and usage, the checklist in `DEVELOPMENT.md`, and the facts in this file, up to date in the same pull request.
 - When a ticket is dropped or merged into another, close it as not planned with a comment that says why.
 
+## Releases
+
+**Publishing a GitHub release puts its zip on Thunderstore within about a minute, for all players. A version there can never be
+replaced.** `.github/workflows/thunderstore.yml` does this. The steps are under "Release" in `DEVELOPMENT.md`.
+
+- Publish only when the user has asked for the release and said that this very zip works in the game. Do not rebuild it after that.
+- Attach `PeakLayers-<version>.zip` in the same `gh release create` command, with the tag `v<version>`. The workflow starts at once
+  and fails without the zip. Pre-releases are not uploaded.
+- Do not upload by hand as well. If the workflow fails, find out why and run it again.
+- Afterwards, check that the run passed and that Thunderstore shows the new version.
+- Describe changes that players notice under "Unreleased" in `CHANGELOG.md`, in the pull request that makes them.
+- Thunderstore shows the README from the zip, but its screenshot from `main`. Renaming or removing that file breaks the page of
+  the released version.
+
 ## Code map
 
 | File | Role |
