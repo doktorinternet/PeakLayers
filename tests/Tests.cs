@@ -183,6 +183,10 @@ Check(reachable > 10000, "enough reachable drags were tested");
     Check(look.Top(LayerType.Hat, l => true) == look.Items[2], "players without the mod see the top hat");
     Check(ItemList.Number(look.Items, 0) == 1 && ItemList.Number(look.Items, 1) == 0 && ItemList.Number(look.Items, 2) == 2, "copies of a hat are numbered");
     Check(ItemList.MoveTo(look.Items, 2, 1) == 1 && look.Top(LayerType.Hat, l => true).Item == "Wizard", "another hat can be made the top one");
+    var favorite = new Preset(look, new Dictionary<string, string>(), null);
+    Check(favorite.Matches(look, new Dictionary<string, string>(), (_, _) => true) && favorite.Look.Items.Count == 3, "a favorite keeps several hats");
+    look.Items.RemoveAt(0);
+    Check(!favorite.Matches(look, new Dictionary<string, string>(), (_, _) => true), "taking off one of two copies of a hat is a change");
 }
 
 // Gaze: however an eye is turned, its pupil moves the way an upright eye's would.
@@ -372,6 +376,65 @@ LayerFile.Save(file, new Look(new Layer[] { new("Later") { Type = (LayerType)99 
 Check(old.Items[0].Type == (LayerType)99 && old.Edits((LayerType)98), "unknown types are kept in the save file");
 Check(old.Edits(LayerType.Eyes) && !old.Edits(LayerType.Accessory), "the save file keeps edited types apart from untouched ones");
 Directory.Delete(dir, true);
+
+// Presets.
+{
+    Layer At(string item, LayerType type, float yaw = 0) => new(item) { Type = type, Yaw = yaw };
+    Look Of(params Layer[] items) => new(items, new[] { LayerType.Accessory, LayerType.Eyes, LayerType.Mouth, LayerType.Hat });
+    var outfit = new Dictionary<string, string> { ["Skin"] = "Skin_Red", ["Fit"] = "Fit_Toga" };
+    bool Known(string part, string name) => !name.StartsWith("Pack");
+    Look worn = Of(At("a", LayerType.Accessory, 10), At("m", LayerType.Mouth), At("b", LayerType.Accessory, -180));
+    var preset = new Preset(worn, outfit, new byte[] { 1, 2, 250 });
+    Check(preset.Matches(worn, outfit, Known), "a preset matches what it was made from");
+    Check(preset.Matches(Of(At("m", LayerType.Mouth), At("a", LayerType.Accessory, 10), At("b", LayerType.Accessory, 180)), outfit, Known), "order between types and full turns make no difference");
+    Check(!preset.Matches(Of(At("b", LayerType.Accessory, -180), At("m", LayerType.Mouth), At("a", LayerType.Accessory, 10)), outfit, Known), "order within a type does");
+    Check(!preset.Matches(Of(At("a", LayerType.Accessory, 11), At("m", LayerType.Mouth), At("b", LayerType.Accessory, -180)), outfit, Known), "so does the placement");
+    Check(!preset.Matches(Of(At("a", LayerType.Accessory, 10), At("m", LayerType.Mouth)), outfit, Known), "and a missing item");
+    Check(!new Preset(new Look(), outfit, null).Matches(Of(), outfit, Known), "wearing none is not the same as vanilla");
+    Check(!preset.Matches(worn, new Dictionary<string, string> { ["Skin"] = "Skin_Blue", ["Fit"] = "Fit_Toga" }, Known), "and another skin");
+    Check(!preset.Matches(worn, new Dictionary<string, string>(), Known), "and a part that is not worn");
+    Check(new Preset(worn, new Dictionary<string, string> { ["Skin"] = "Pack_Skin", ["Fit"] = "Fit_Toga" }, null).Matches(worn, outfit, Known), "a skin that is not installed does not count");
+
+    worn.Items[0].Yaw = 99; worn.Items.RemoveAt(1); preset.Look.Items.Clear(); outfit["Skin"] = "Skin_Pink";
+    Check(preset.Look.Items.Count == 3 && preset.Look.Items[0].Yaw == 10 && preset.Wardrobe["Skin"] == "Skin_Red", "later edits leave the preset alone");
+
+    Look hats = Of(At("h1", LayerType.Hat, 5), At("h2", LayerType.Hat), At("h1", LayerType.Hat, 90)); var hatted = new Preset(hats, outfit, null);
+    Check(hatted.Look.Items.Count == 3 && hatted.Matches(hats, outfit, Known) && !hatted.Matches(Of(At("h1", LayerType.Hat, 5)), outfit, Known), "a preset holds any number of hats");
+
+    string folder = Path.Combine(Directory.CreateTempSubdirectory("peaklayers").FullName, "PeakLayers"); var notes = new List<string>();
+    string first = PresetFile.PathOf(folder, 0), second = PresetFile.PathOf(folder, 1);
+    Check(PresetFile.Load(first, notes.Add) == null && notes.Count == 0, "no file means an empty spot");
+    PresetFile.Save(first, preset); PresetFile.Save(first, preset); Preset back = PresetFile.Load(first, notes.Add);
+    Check(back.Look.SameAs(preset.Look) && back.Wardrobe["Fit"] == "Fit_Toga" && back.Picture.SequenceEqual(preset.Picture), "preset round trip");
+    Check(string.Join(" ", back.Look.Items.Select(l => l.Item + l.Added)) == "a1 m2 b3", "the order of the list is kept");
+    PresetFile.Save(second, new Preset(Of(), outfit, null)); back = PresetFile.Load(second, notes.Add);
+    Check(back.Picture == null && back.Look.Items.Count == 0 && back.Look.Edits(LayerType.Hat) && notes.Count == 0, "a preset with nothing on, and no picture");
+    foreach (string broken in new[] { "{ broken", "{}", "null", "{\"Items\":[],\"Edited\":[],\"Picture\":\"not a picture\"}" })
+    {
+        File.WriteAllText(first, broken); notes.Clear();
+        Check(PresetFile.Load(first, notes.Add) == null && notes.Count == 2 && File.ReadAllText(first + ".bad") == broken, "unreadable preset kept aside: " + broken);
+    }
+    Check(PresetFile.Load(second, notes.Add) != null, "the others still load");
+    File.WriteAllText(first, "{\"Items\":[null,{\"Type\":30,\"Item\":\"m\"}],\"Edited\":[],\"Wardrobe\":{\"Skin\":null}}"); back = PresetFile.Load(first, notes.Add);
+    Check(back.Look.Items.Count == 1 && back.Wardrobe.Count == 0, "bad entries in a preset are cleaned");
+    Directory.Delete(Path.GetDirectoryName(folder), true);
+}
+
+// What a press in the favorites does.
+{
+    var choice = new PresetChoice();
+    Check(choice.PressSlot(0, false, true) == PresetChoice.Result.Save && choice.Slot == 0, "an empty spot saves at once");
+    Check(choice.PressSlot(1, true, false) == PresetChoice.Result.Wear && choice.Slot == 1, "a saved look can be changed at once");
+    Check(choice.PressSlot(2, true, true) == PresetChoice.Result.Nothing && choice.Current == PresetChoice.Step.Confirm && choice.Slot == 2, "an unsaved one warns");
+    Check(choice.PressSlot(2, true, true) == PresetChoice.Result.Nothing, "pressing again is no answer");
+    Check(choice.PressLeft() == PresetChoice.Result.Wear && choice.Slot == 2 && choice.Current == PresetChoice.Step.None, "going on wears it");
+    choice.PressSlot(2, true, true); choice.PressRight(); Check(choice.Current == PresetChoice.Step.None, "cancelling the warning");
+    Check(choice.PressLeft() == PresetChoice.Result.Nothing && choice.PressSlot(3, true, true) == PresetChoice.Result.Save && choice.Slot == 3, "replacing takes two presses");
+    choice.PressLeft(); choice.PressLeft(); Check(choice.Current == PresetChoice.Step.None, "pressing replace twice cancels it");
+    choice.PressRight(); Check(choice.PressSlot(0, false, true) == PresetChoice.Result.Nothing && choice.Current == PresetChoice.Step.Delete, "an empty spot cannot be deleted");
+    Check(choice.PressSlot(4, true, true) == PresetChoice.Result.Delete && choice.Slot == 4 && choice.Current == PresetChoice.Step.None, "deleting takes two presses");
+    choice.PressRight(); choice.PressRight(); Check(choice.Current == PresetChoice.Step.None, "pressing delete twice cancels it");
+}
 
 // Loading stops for good at the first error, and nothing may run before it is done.
 {

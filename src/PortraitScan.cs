@@ -26,6 +26,10 @@ namespace PeakLayers
         private const int Threshold = 12;
         private const float IdleInterval = 1f / 15f; // The scout sways a little even when nobody touches it.
 
+        // Where the passport has its camera to show the head, see PassportManager.CameraIn.
+        private static readonly Vector3 HeadPosition = new Vector3(0f, 1.65f, 1f);
+        private const float HeadSize = 0.6f;
+
         // Not public. Unity's own component for this, DisallowGPUDrivenRendering, is not either.
         private static readonly PropertyInfo GpuDriven = AccessTools.Property(typeof(MeshRenderer), "allowGPUDrivenRendering");
 
@@ -306,6 +310,53 @@ namespace PeakLayers
                 RenderTexture.active = previous;
                 Object.Destroy(pixels);
             }
+        }
+
+        // ---- Pictures ----
+
+        /// <summary>
+        /// A PNG of the scout's head as on the portrait, also while that shows the whole scout. Turned as it is now.
+        /// </summary>
+        public byte[] Photograph(LayerRig rig)
+        {
+            if (rig != null) DrawAtOnce(rig);
+            RenderTexture shown = _camera.targetTexture;
+            RenderTexture previous = RenderTexture.active;
+            Transform place = _camera.transform;
+            Vector3 position = place.localPosition;
+            float size = _camera.orthographicSize;
+            RenderTextureDescriptor format = shown.descriptor; // The same colours as the portrait.
+            format.width = format.height = Size;
+            RenderTexture target = RenderTexture.GetTemporary(format);
+            var pixels = new Texture2D(Size, Size, TextureFormat.RGB24, false, !shown.sRGB);
+            try
+            {
+                place.localPosition = HeadPosition;
+                _camera.orthographicSize = HeadSize;
+                _camera.targetTexture = target;
+                _camera.Render();
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
+                return pixels.EncodeToPNG();
+            }
+            finally
+            {
+                place.localPosition = position;
+                _camera.orthographicSize = size;
+                _camera.targetTexture = shown;
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                Object.Destroy(pixels);
+            }
+        }
+
+        /// <summary>Null if it is not a picture.</summary>
+        public Texture2D LoadPhotograph(byte[] png)
+        {
+            var texture = new Texture2D(2, 2, TextureFormat.RGB24, false, !_camera.targetTexture.sRGB) { wrapMode = TextureWrapMode.Clamp };
+            if (texture.LoadImage(png, true)) return texture;
+            Object.Destroy(texture);
+            return null;
         }
 
         private static bool Differ(Color32 a, Color32 b)
