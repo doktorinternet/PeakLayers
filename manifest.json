@@ -1,8 +1,8 @@
 {
     "name": "PeakLayers",
-    "version_number": "1.0.0",
+    "version_number": "1.1.0",
     "website_url": "https://github.com/doktorinternet/PeakLayers",
-    "description": "Wear several accessories, eyes and mouths at once, and drag them and your hat anywhere around your scout's head.",
+    "description": "Wear several accessories, eyes, mouths and hats at once, drag them anywhere around your scout's head, and save your favorite looks.",
     "dependencies": [
         "BepInEx-BepInExPack_PEAK-5.4.75301"
     ]
