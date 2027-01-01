@@ -54,6 +54,7 @@ namespace PeakLayers
         public static readonly int[] EyeProperties = { MainTex, Opacity, SkinColor, BlushTex, Spin, EyePosition };
 
         private static readonly List<LayerRig> All = new List<LayerRig>();
+        private static readonly HatRig.Hat[] NoHats = new HatRig.Hat[0];
 
         private readonly List<Card> _cards = new List<Card>();
         // The blush on the cheeks, which the game draws with the eyes. Empty while the vanilla eyes are showing.
@@ -74,11 +75,11 @@ namespace PeakLayers
 
         public IReadOnlyList<Card> Cards => _cards;
 
-        /// <summary>Whether the player's own hat is out of sight because their outfit brings another.</summary>
+        /// <summary>Whether the player's outfit brings a hat of its own.</summary>
         public bool HatForcedByOutfit => _hat != null && _hat.ForcedByOutfit;
 
-        /// <summary>The player's own hat, or null if none is showing.</summary>
-        public Renderer OwnHat => _hat?.Own;
+        /// <summary>The player's own hats that are showing.</summary>
+        public IReadOnlyList<HatRig.Hat> Hats => _hat != null ? _hat.Own : NoHats;
 
         public static void Attach(PhotonPlayer owner, CustomizationRefs refs)
         {
@@ -101,8 +102,13 @@ namespace PeakLayers
             rig._mouth = mouth;
             rig._thirdEye = thirdEye != null ? thirdEye.GetComponent<Renderer>() : null;
             rig.FindEyes(eyes);
-            if (hats == null || hats.hatTransform == null || hats.playerHats == null) rig._hat = null;
-            else if (rig._hat == null || !rig._hat.IsFor(hats)) rig._hat = new HatRig(hats, face.transform, accessory.transform);
+            bool hasHats = hats != null && hats.hatTransform != null && hats.playerHats != null;
+            if (rig._hat != null && !(hasHats && rig._hat.IsFor(hats)))
+            {
+                rig._hat.Clear();
+                rig._hat = null;
+            }
+            if (hasHats && rig._hat == null) rig._hat = new HatRig(hats, face.transform, accessory.transform);
             rig.Rebuild();
         }
 
@@ -155,8 +161,7 @@ namespace PeakLayers
 
             var wanted = new List<Wanted>();
             int items = 0;
-            CustomizationOption hat = null;
-            Layer hatLayer = null;
+            var hats = new List<HatRig.Worn>();
             _missing.Clear();
             for (int i = 0; layers != null && i < layers.Count && items < Layer.Budget; i++)
             {
@@ -170,9 +175,7 @@ namespace PeakLayers
                 items++;
                 if (layers[i].Type == LayerType.Hat)
                 {
-                    // Only one is worn. We never store more, but other players' data could.
-                    hat = option;
-                    hatLayer = layers[i];
+                    hats.Add(new HatRig.Worn { LayerIndex = i, Option = option, Layer = layers[i] });
                 }
                 else if (layers[i].Type == LayerType.Eyes)
                 {
@@ -219,7 +222,7 @@ namespace PeakLayers
                 t.localRotation = (card.Mirrored ? Placement.MirroredRotation(layer) : Placement.Rotation(layer)) * vanilla.localRotation;
             }
             MirrorFaceState();
-            _hat?.Draw(_owner, look != null && look.Edits(LayerType.Hat), hat, hatLayer);
+            _hat?.Draw(_owner, look != null && look.Edits(LayerType.Hat), hats);
         }
 
         private Card CreateCard(Wanted wanted)
@@ -301,6 +304,7 @@ namespace PeakLayers
                 if (_missing.Any(m => Catalog.Options(m.Key) != m.Value)) Plugin.Guard("draw layers", Rebuild);
             }
             MirrorFaceState();
+            _hat?.Mirror();
         }
 
         /// <summary>
@@ -401,6 +405,7 @@ namespace PeakLayers
             All.Remove(this);
             Clear(_cards);
             Clear(_cheeks);
+            _hat?.Clear();
         }
     }
 }

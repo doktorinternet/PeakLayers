@@ -452,18 +452,11 @@ namespace PeakLayers
                 _helpLeft.text = Accent("Click") + " an item in the list or on the portrait to edit it";
                 _helpRight.text = turnHead;
             }
-            else if (tab == LayerType.Hat)
-            {
-                _helpLeft.text = Accent("Click") + " a hat to wear it or take it off"
-                    + (hatForced ? "\n" + Accent("Your outfit comes with its own hat") : "");
-                _helpRight.text = Accent("Drag") + " on the portrait to move the hat\n"
-                    + Accent("Scroll") + " on the portrait to turn the hat\n" + turnHead;
-            }
             else
             {
                 _helpLeft.text = Accent("Click") + " an item to add or remove it\n"
                     + Accent("Shift+click") + " an item to add another copy\n"
-                    + (tab == LayerType.Eyes ? "Eyes come in pairs that mirror each other" : Accent("Drag") + " in the list to change the order");
+                    + (AboutType(tab.Value, hatForced) ?? Accent("Drag") + " in the list to change the order");
                 _helpRight.text = Accent("Drag") + " on the portrait to move an item\n"
                     + Accent("Scroll") + " on the portrait to rotate it\n" + turnHead;
             }
@@ -479,22 +472,23 @@ namespace PeakLayers
                 left = Accent(EditorPad.A) + " an item in the list to edit it";
                 right = turnHead;
             }
-            else if (tab == LayerType.Hat)
-            {
-                left = Accent(EditorPad.A) + " a hat to wear it or take it off"
-                    + (hatForced ? "\n" + Accent("Your outfit comes with its own hat") : "");
-                right = Accent(EditorPad.RightStick) + " Move the hat\n" + Accent(EditorPad.Triggers) + " Turn the hat\n" + turnHead;
-            }
             else
             {
                 left = Accent(EditorPad.A) + " an item to add or remove it\n"
                     + Accent(EditorPad.Y) + " an item to add another copy\n"
-                    + (tab == LayerType.Eyes ? "Eyes come in pairs that mirror each other" : Accent(EditorPad.A) + " an item in the list to select it");
+                    + (AboutType(tab.Value, hatForced) ?? Accent(EditorPad.A) + " an item in the list to select it");
                 right = Accent(EditorPad.RightStick) + " Move the selected item\n" + Accent(EditorPad.Triggers) + " Rotate it\n" + turnHead;
             }
             // The pictures are taller than the text, and would push the lines apart.
             _helpLeft.text = "<line-height=20>" + left;
             _helpRight.text = "<line-height=20>" + right;
+        }
+
+        /// <summary>What to know about a type of item, or null if there is nothing special about it.</summary>
+        private string AboutType(LayerType type, bool hatForced)
+        {
+            if (type == LayerType.Eyes) return "Eyes come in pairs that mirror each other";
+            return type == LayerType.Hat && hatForced ? Accent("Your outfit comes with its own hat") : null;
         }
 
         /// <summary>Makes words stand out by colour. Never use bold: the game's font is almost unreadable then.</summary>
@@ -533,7 +527,7 @@ namespace PeakLayers
             {
                 case LayerType.Eyes: return "Eyes";
                 case LayerType.Mouth: return "Mouths";
-                case LayerType.Hat: return "Hat";
+                case LayerType.Hat: return "Hats";
                 default: return "Accessories";
             }
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Wear several hats at once, including copies of the same one. Clicking a hat now adds it instead of replacing the one you wear
+- The hats you picked now also show with an outfit that comes with its own hat
+- The selected hat is outlined on the portrait, like other items
+
 ## 1.0.0
 
 First release, made for PEAK 3.2.0.

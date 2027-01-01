@@ -75,12 +75,12 @@ namespace PeakLayers
 
         /// <summary>
         /// The game uses Unity's GPU resident drawer, which only notices once per frame that a renderer was hidden, shown
-        /// or moved. Comparing renders within a frame needs that to work at once, so keep our cards and the hat out of it.
+        /// or moved. Comparing renders within a frame needs that to work at once, so keep our cards and hats out of it.
         /// </summary>
         private static void DrawAtOnce(LayerRig rig)
         {
             foreach (LayerRig.Card card in rig.Cards) DrawAtOnce(card.Renderer);
-            DrawAtOnce(rig.OwnHat);
+            foreach (HatRig.Hat hat in rig.Hats) DrawAtOnce(hat.Renderer);
         }
 
         private static void DrawAtOnce(Renderer renderer)
@@ -138,25 +138,22 @@ namespace PeakLayers
             return true;
         }
 
-        /// <summary>Compares with the bare face, so an item is outlined as a whole even if others or the hat cover it.</summary>
+        /// <summary>Compares with the bare face, so an item is outlined as a whole even if others cover it.</summary>
         private void Request(LayerRig rig)
         {
             RenderTexture shown = _camera.targetTexture;
-            Renderer hat = rig.OwnHat;
             try
             {
-                if (hat != null) hat.forceRenderingOff = true;
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = true;
+                HideItems(rig, _ => true);
                 _camera.targetTexture = _bareTarget;
                 _camera.Render();
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = card.LayerIndex != _item;
+                HideItems(rig, item => item != _item);
                 _camera.targetTexture = _wornTarget;
                 _camera.Render();
             }
             finally
             {
-                if (hat != null) hat.forceRenderingOff = false;
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = false;
+                HideItems(rig, _ => false);
                 _camera.targetTexture = shown;
             }
             _bareRequest = AsyncGPUReadback.Request(_bareTarget, 0, TextureFormat.RGBA32);
@@ -166,18 +163,23 @@ namespace PeakLayers
             _next = Time.unscaledTime + IdleInterval;
         }
 
+        /// <summary>Hides or shows each of our items, given its index in the player's list.</summary>
+        private static void HideItems(LayerRig rig, System.Predicate<int> hidden)
+        {
+            foreach (HatRig.Hat hat in rig.Hats) hat.Renderer.forceRenderingOff = hidden(hat.LayerIndex);
+            foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = hidden(card.LayerIndex);
+        }
+
         // ---- Picking ----
 
         /// <summary>
-        /// Finds the topmost item at a point, or null. The hat stays on while looking for cards, so those that it covers
+        /// Finds the topmost item at a point, or null. Hats stay on while looking for cards, so those that they cover
         /// are not found.
         /// </summary>
-        /// <param name="hatItem">Index of the worn hat, or -1.</param>
-        public Pick? PickItem(LayerRig rig, Vector2 uv, int hatItem)
+        public Pick? PickItem(LayerRig rig, Vector2 uv)
         {
             List<LayerRig.Card> candidates = rig.Cards.OrderByDescending(c => c.Material.renderQueue).ToList();
-            Renderer hat = hatItem >= 0 ? rig.OwnHat : null;
-            if (candidates.Count == 0 && hat == null) return null;
+            if (candidates.Count == 0 && rig.Hats.Count == 0) return null;
             RenderTexture shown = _camera.targetTexture;
             RenderTexture previous = RenderTexture.active;
             const int size = PickRadius * 2 + 1;
@@ -193,13 +195,43 @@ namespace PeakLayers
                 return pixels.GetPixels32();
             }
 
-            bool AnyDiffer(Color32[] a, Color32[] b)
+            int Differing(Color32[] a, Color32[] b)
             {
+                int count = 0;
                 for (int i = 0; i < a.Length; i++)
                 {
-                    if (Differ(a[i], b[i])) return true;
+                    if (Differ(a[i], b[i])) count++;
                 }
-                return false;
+                return count;
+            }
+
+            // Hats are solid models, so which one is in front depends on the place and not on their order.
+            Pick? PickHat(Color32[] allHats)
+            {
+                int most = 0;
+                int found = -1;
+                foreach (HatRig.Hat hat in rig.Hats)
+                {
+                    hat.Renderer.forceRenderingOff = true;
+                    int pixels = Differing(Snapshot(), allHats);
+                    hat.Renderer.forceRenderingOff = false;
+                    if (pixels <= most) continue;
+                    most = pixels;
+                    found = hat.LayerIndex;
+                }
+                if (found >= 0) return new Pick { Item = found };
+
+                // Copies in the same place hide that one of them is gone. Take the top one that shows by itself.
+                foreach (HatRig.Hat hat in rig.Hats) hat.Renderer.forceRenderingOff = true;
+                Color32[] noHats = Snapshot();
+                foreach (HatRig.Hat hat in rig.Hats.Reverse())
+                {
+                    hat.Renderer.forceRenderingOff = false;
+                    bool shows = Differing(Snapshot(), noHats) > 0;
+                    hat.Renderer.forceRenderingOff = true;
+                    if (shows) return new Pick { Item = hat.LayerIndex };
+                }
+                return null;
             }
 
             try
@@ -212,16 +244,13 @@ namespace PeakLayers
                     card.Renderer.forceRenderingOff = false;
                     Color32[] worn = Snapshot();
                     card.Renderer.forceRenderingOff = true;
-                    if (AnyDiffer(worn, bare)) return new Pick { Item = card.LayerIndex, Mirrored = card.Mirrored };
+                    if (Differing(worn, bare) > 0) return new Pick { Item = card.LayerIndex, Mirrored = card.Mirrored };
                 }
-                if (hat == null) return null;
-                hat.forceRenderingOff = true;
-                return AnyDiffer(Snapshot(), bare) ? new Pick { Item = hatItem } : (Pick?)null;
+                return PickHat(bare);
             }
             finally
             {
-                foreach (LayerRig.Card card in rig.Cards) card.Renderer.forceRenderingOff = false;
-                if (hat != null) hat.forceRenderingOff = false;
+                HideItems(rig, _ => false);
                 _camera.targetTexture = shown;
                 RenderTexture.active = previous;
                 Object.Destroy(pixels);
@@ -237,7 +266,6 @@ namespace PeakLayers
             DrawAtOnce(rig);
             Transform moved = card.Renderer.transform;
             Quaternion before = moved.localRotation;
-            Renderer hat = rig.OwnHat;
             RenderTexture shown = _camera.targetTexture;
             RenderTexture previous = RenderTexture.active;
             var pixels = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
@@ -253,8 +281,7 @@ namespace PeakLayers
             try
             {
                 _camera.targetTexture = _wornTarget;
-                if (hat != null) hat.forceRenderingOff = true;
-                foreach (LayerRig.Card other in rig.Cards) other.Renderer.forceRenderingOff = true;
+                HideItems(rig, _ => true);
                 Color32[] bare = Snapshot();
                 moved.localRotation = rotation;
                 card.Renderer.forceRenderingOff = false;
@@ -274,8 +301,7 @@ namespace PeakLayers
             finally
             {
                 moved.localRotation = before;
-                foreach (LayerRig.Card other in rig.Cards) other.Renderer.forceRenderingOff = false;
-                if (hat != null) hat.forceRenderingOff = false;
+                HideItems(rig, _ => false);
                 _camera.targetTexture = shown;
                 RenderTexture.active = previous;
                 Object.Destroy(pixels);
