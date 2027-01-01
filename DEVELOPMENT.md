@@ -18,7 +18,12 @@ add `-p:GameDir="<path to PEAK>"`.
    `CHANGELOG.md`.
 2. Build in Release without `FailAt`, and run the tests.
 3. Install the package's zip as a local mod in a mod manager and start the game.
-4. Upload the same zip at [Thunderstore](https://thunderstore.io/c/peak/create/), and add it to a release on GitHub.
+4. Merge, then publish a release on GitHub with the tag `v<version>` and the same zip. `.github/workflows/thunderstore.yml` uploads
+   that zip to Thunderstore right away, where a version can never be replaced. Pre-releases are not uploaded.
+
+The upload needs the token of a service account of the Thunderstore team, as the repository secret `TCLI_AUTH_TOKEN`. The
+community and categories are set in the workflow. If it fails, run it again from GitHub's Actions page, or upload the zip
+[by hand](https://thunderstore.io/c/peak/create/).
 
 ## Test
 

@@ -1,0 +1,75 @@
+# Uploads the zip of a published GitHub release to Thunderstore. The mod cannot be built here, since that needs the game's files.
+name: Thunderstore
+
+on:
+  release:
+    types: [published]
+  # Tries everything but the upload, with the latest release, when this file changes.
+  pull_request:
+    paths: [.github/workflows/thunderstore.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Get the zip and check its version
+        run: |
+          TAG="${TAG:-$(gh release view --json tagName --jq .tagName)}"
+          VERSION="${TAG#v}"
+          gh release download "$TAG" --pattern "PeakLayers-$VERSION.zip" --output package.zip
+          PACKAGED="$(unzip -p package.zip manifest.json | jq -r .version_number)"
+          if [ "$PACKAGED" != "$VERSION" ]; then
+            echo "::error::The release is $TAG, but its zip holds version $PACKAGED"
+            exit 1
+          fi
+          # tcli reads the version only from this file when it is given a zip.
+          cat > thunderstore.toml <<TOML
+          [config]
+          schemaVersion = "0.0.1"
+
+          [package]
+          namespace = "bad_horse"
+          name = "PeakLayers"
+          versionNumber = "$VERSION"
+
+          [build]
+          outdir = "./build"
+
+          [publish]
+          repository = "https://thunderstore.io"
+          communities = ["peak"]
+
+          [publish.categories]
+          peak = ["client", "cosmetics", "faces", "ai-generated"]
+          TOML
+
+      - name: Install Thunderstore's uploader
+        run: dotnet tool install tcli --version 0.2.4 --tool-path tools
+
+      - name: Try without uploading
+        if: github.event_name == 'pull_request'
+        run: |
+          # Without a token it must stop before uploading, and the token must be all it misses.
+          if OUTPUT="$(tools/tcli publish --file package.zip 2>&1)"; then
+            echo "$OUTPUT"
+            echo "::error::Expected tcli to ask for a token"
+            exit 1
+          fi
+          echo "$OUTPUT"
+          grep -q "AuthToken setting can't be empty" <<< "$OUTPUT"
+          [ "$(grep -cE "can't be empty|Invalid package version" <<< "$OUTPUT")" = 1 ]
+
+      - name: Upload
+        if: github.event_name == 'release'
+        env:
+          TCLI_AUTH_TOKEN: ${{ secrets.TCLI_AUTH_TOKEN }}
+        run: tools/tcli publish --file package.zip
