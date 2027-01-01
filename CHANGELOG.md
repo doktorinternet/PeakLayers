@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Wear several hats at once, including copies of the same one. Clicking a hat now adds it instead of replacing the one you wear
 - The hats you picked now also show with an outfit that comes with its own hat
 - The selected hat is outlined on the portrait, like other items
-- Save favorites, with skin and outfit, and change between them in the passport
+- Save as many favorite looks as you like, with skin and outfit, and change between them in the passport
 
 ## 1.0.0
 
