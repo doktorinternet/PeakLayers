@@ -8,8 +8,8 @@ namespace PeakLayers
     /// <summary>A saved favorite: a whole look, what else the passport sets, and a picture. Never changes once made.</summary>
     public sealed class Preset
     {
-        /// <summary>How many a player can have.</summary>
-        public const int Max = 5;
+        /// <summary>Spots on a page. There is no limit to the number of pages.</summary>
+        public const int PerPage = 6;
 
         private readonly Look _look;
 
@@ -31,6 +31,16 @@ namespace PeakLayers
 
         /// <summary>A new copy each time, so editing it leaves the preset alone.</summary>
         public Look Look => Copy(_look);
+
+        /// <summary>
+        /// Pages to show for the spots in use. One more as soon as the last is full, so there is always a free spot.
+        /// </summary>
+        public static int Pages(ICollection<int> used)
+        {
+            if (used.Count == 0) return 1;
+            int last = used.Max() / PerPage;
+            return used.Count(slot => slot / PerPage == last) == PerPage ? last + 2 : last + 1;
+        }
 
         private static Look Copy(Look look) { return new Look(look.Items, look.Edited); }
 
@@ -57,7 +67,20 @@ namespace PeakLayers
             public byte[] Picture;
         }
 
-        public static string PathOf(string folder, int slot) { return Path.Combine(folder, $"Preset {slot + 1}.json"); }
+        private const string Prefix = "Preset ";
+
+        public static string PathOf(string folder, int slot) { return Path.Combine(folder, Prefix + (slot + 1) + ".json"); }
+
+        /// <summary>The spots that have a file.</summary>
+        public static List<int> Slots(string folder)
+        {
+            if (!Directory.Exists(folder)) return new List<int>();
+            return Directory.GetFiles(folder, Prefix + "*.json").Select(Path.GetFileNameWithoutExtension)
+                // Only names we would give: three digits at most, so that a stray file cannot make millions of pages.
+                .Where(name => name.Length <= Prefix.Length + 3 && int.TryParse(name.Substring(Prefix.Length), out int number)
+                    && number > 0 && name == Prefix + number)
+                .Select(name => int.Parse(name.Substring(Prefix.Length)) - 1).OrderBy(slot => slot).ToList();
+        }
 
         /// <summary>Returns null if there is none. An unreadable file is kept aside.</summary>
         public static Preset Load(string path, Action<string> warn)

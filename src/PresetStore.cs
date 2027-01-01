@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace PeakLayers
 {
@@ -7,22 +7,27 @@ namespace PeakLayers
     internal sealed class PresetStore
     {
         private readonly string _folder;
-        private readonly Preset[] _presets = new Preset[Preset.Max];
+        private readonly SortedDictionary<int, Preset> _presets = new SortedDictionary<int, Preset>();
 
         public PresetStore(string folder)
         {
             _folder = folder;
-            for (int i = 0; i < _presets.Length; i++)
+            foreach (int slot in PresetFile.Slots(folder))
             {
-                int slot = i;
-                Plugin.Guard("load a favorite", () => _presets[slot] = PresetFile.Load(PresetFile.PathOf(_folder, slot), Plugin.Log.LogWarning));
+                Plugin.Guard("load a favorite", () =>
+                {
+                    Preset preset = PresetFile.Load(PresetFile.PathOf(_folder, slot), Plugin.Log.LogWarning);
+                    if (preset != null) _presets[slot] = preset;
+                });
             }
         }
 
         /// <summary>Null for a free spot.</summary>
-        public Preset this[int slot] => _presets[slot];
+        public Preset this[int slot] => _presets.TryGetValue(slot, out Preset preset) ? preset : null;
 
-        public int Count => _presets.Count(preset => preset != null);
+        public int Count => _presets.Count;
+
+        public int Pages => Preset.Pages(_presets.Keys);
 
         /// <summary>Throws if it cannot be written. The spot then keeps what it had.</summary>
         public void Save(int slot, Preset preset)
@@ -34,15 +39,19 @@ namespace PeakLayers
         public void Delete(int slot)
         {
             File.Delete(PresetFile.PathOf(_folder, slot));
-            _presets[slot] = null;
+            _presets.Remove(slot);
         }
 
-        /// <summary>The preset that the local player looks like now, or -1.</summary>
+        /// <summary>The first preset that the local player looks like now, or -1.</summary>
         public int FindWorn()
         {
             if (LocalLayers.Look == null || Count == 0) return -1;
-            var wardrobe = Wardrobe.Worn();
-            return System.Array.FindIndex(_presets, preset => preset != null && preset.Matches(LocalLayers.Look, wardrobe, Wardrobe.Exists));
+            Dictionary<string, string> wardrobe = Wardrobe.Worn();
+            foreach (KeyValuePair<int, Preset> preset in _presets)
+            {
+                if (preset.Value.Matches(LocalLayers.Look, wardrobe, Wardrobe.Exists)) return preset.Key;
+            }
+            return -1;
         }
     }
 }

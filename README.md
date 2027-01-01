@@ -16,7 +16,7 @@ dragging them anywhere around your scout's head. Inspired by the character creat
 - **Multiplayer:** players with the mod see each other's full look, and everyone else sees a normal scout
 - **Living faces:** all your eyes follow your gaze, and all your mouths move when you talk
 - **Saved looks:** your look is still there the next time you play
-- **Favorites:** save up to five complete looks, outfit and all, and change between them with one click
+- **Favorites:** save as many complete looks as you like, outfit and all, and change between them with one click
 - **Safe after game updates:** if a PEAK update breaks the mod, it switches itself off and the game runs as normal
 
 ### Planned
@@ -68,7 +68,8 @@ position, along with the hats you picked. Ghosts have no hats, as in the normal 
 
 ### Favorites
 
-The page to the right of the passport holds up to five favorites, shown as portraits. A favorite is everything you set in the
+The page to the right of the passport holds your favorites, shown as portraits. There are six to a page, and when the last page is
+full, an arrow leads to a new one. A favorite is everything you set in the
 passport: all items where you placed them, and the skin, outfit, sash and medal.
 
 | Action | Result |
@@ -77,6 +78,7 @@ passport: all items where you placed them, and the skin, outfit, sash and medal.
 | Click a favorite | Wear it |
 | **Replace**, then click a favorite | Save your look over it |
 | **Delete**, then click a favorite | Delete it |
+| Click an arrow | Turn the page, also while choosing what to replace or delete |
 
 The one you look like has a white border. Changing your look never changes a favorite, until you save over it. If your look is
 not among your favorites, you are warned before another one takes its place. The picture shows the head as it is turned on the

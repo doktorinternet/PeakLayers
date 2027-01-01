@@ -81,7 +81,7 @@ namespace PeakLayers
         private const float HeadingGap = 5f; // Part of the above. Rows rise into it when hovered.
         private const float TitleHeight = 26f;
         private const float ActionHeight = 26f;
-        private const float ArrowsHeight = 30f;
+        private const float ArrowsHeight = PassportKit.ArrowsHeight;
 
         private readonly PassportManager _manager;
         private readonly IActions _actions;
@@ -141,26 +141,13 @@ namespace PeakLayers
                     });
                 }
 
-                _previous = CreateArrow(manager.buttonPrev, -1, 60f, out _previousNumber);
-                _next = CreateArrow(manager.buttonNext, 1, Width - 60f, out _nextNumber);
+                _previous = _kit.CreateArrow(_root, manager.buttonPrev, 60f, arrowsTop + ArrowsHeight / 2f, () => TurnPage(-1), out _previousNumber);
+                _next = _kit.CreateArrow(_root, manager.buttonNext, Width - 60f, arrowsTop + ArrowsHeight / 2f, () => TurnPage(1), out _nextNumber);
 
-                GameObject CreateArrow(GameObject source, int step, float x, out TextMeshProUGUI number)
+                void TurnPage(int step)
                 {
-                    GameObject arrow = Object.Instantiate(PassportKit.Need(source, "page button"), _root);
-                    arrow.name = "PeakLayers " + source.name;
-                    var rect = (RectTransform)arrow.transform;
-                    rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-                    rect.anchoredPosition = new Vector2(x, -(arrowsTop + ArrowsHeight / 2f));
-                    rect.localScale = Vector3.one * 0.55f;
-                    PassportButton unused = arrow.GetComponent<PassportButton>();
-                    if (unused != null) Object.DestroyImmediate(unused);
-                    PassportKit.OnClick(PassportKit.Need(arrow.GetComponent<Button>(), "page button"), () =>
-                    {
-                        _page += step;
-                        KeepFocus(ShowRows);
-                    });
-                    number = PassportKit.Need(arrow.GetComponentInChildren<TextMeshProUGUI>(true), "page number");
-                    return arrow;
+                    _page += step;
+                    KeepFocus(ShowRows);
                 }
 
                 // Only the lowest part of the passport's upper page is on screen, at any resolution.

@@ -417,7 +417,17 @@ Directory.Delete(dir, true);
     Check(PresetFile.Load(second, notes.Add) != null, "the others still load");
     File.WriteAllText(first, "{\"Items\":[null,{\"Type\":30,\"Item\":\"m\"}],\"Edited\":[],\"Wardrobe\":{\"Skin\":null}}"); back = PresetFile.Load(first, notes.Add);
     Check(back.Look.Items.Count == 1 && back.Wardrobe.Count == 0, "bad entries in a preset are cleaned");
+    PresetFile.Save(PresetFile.PathOf(folder, 11), preset);
+    foreach (string stray in new[] { "Preset 0", "Preset 03", "Preset x", "Preset -4", "Preset 99999", "Preset", "Other 7" }) File.WriteAllText(Path.Combine(folder, stray + ".json"), "{}");
+    Check(string.Join(" ", PresetFile.Slots(folder)) == "0 1 11" && PresetFile.Slots(folder + "x").Count == 0, "finds the files of all presets and no others");
     Directory.Delete(Path.GetDirectoryName(folder), true);
+
+    int Pages(params int[] used) => Preset.Pages(used);
+    Check(Pages() == 1 && Pages(0) == 1 && Pages(0, 1, 2, 3, 4) == 1, "one page until it is full");
+    Check(Pages(0, 1, 2, 3, 4, 5) == 2 && Pages(0, 1, 2, 3, 4, 5, 8) == 2, "a full page gets a free one after it");
+    Check(Pages(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11) == 3, "so does the next");
+    Check(Pages(0, 2, 8) == 2 && Pages(8) == 2, "a later page stays while it is in use");
+    Check(Pages(0, 6, 7, 8, 9, 10, 11) == 3, "only the last page has to be full for another");
 }
 
 // What a press in the favorites does.

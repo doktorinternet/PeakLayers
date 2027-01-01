@@ -51,7 +51,7 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `PassportPage.cs` | The list page and help text |
 | `PassportKit.cs` | Builds pages, buttons and text by cloning the passport's own UI; `PassportLayout` makes room for the pages |
 | `PresetPage.cs`, `PresetChoice.cs` | The page with favorites, and what a press there does |
-| `Preset.cs`, `PresetStore.cs` | One favorite and its file; the five of them |
+| `Preset.cs`, `PresetStore.cs` | One favorite and its file, and how many pages they take; all of them |
 | `Wardrobe.cs` | Skin, outfit, sash and medal, which the game stores itself, by name |
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
@@ -197,6 +197,9 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - They are called presets in the code. A `Preset` never changes; `Preset.Look` gives a new copy each time, so edits cannot reach it.
 - The look counts as unsaved when it matches no preset (`Preset.Matches`). New fields of `Layer` that change how an item looks must be
   compared in `Look.SameAs`, and added to `Layer.Sanitize`. Parts of the wardrobe that are not installed here do not count.
+- There are six to a page (`Preset.PerPage`) and any number of pages. Each keeps its spot, which is the number in its file name, so
+  deleting one moves no other. A new page comes as soon as the last one is full (`Preset.Pages`).
+- All files are read with the passport, but only the pictures of the open page are made into textures.
 - Nothing in them assumes a single hat or any number of items.
 - `Wardrobe` also holds the worn item of a type that the look does not edit, which happens with a full
   budget, and for the hat while an outfit forces one.
