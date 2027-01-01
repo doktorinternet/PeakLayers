@@ -1,13 +1,14 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace PeakLayers
 {
     /// <summary>
-    /// The saved favorites as pictures, on a page of its own right of the passport. Throws if the passport is not built as
+    /// The saved favorites as pictures, six at a time, on a page of its own right of the passport. Throws if the passport is not built as
     /// expected.
     /// </summary>
     internal sealed class PresetPage
@@ -47,11 +48,16 @@ namespace PeakLayers
         private readonly PresetStore _store;
         private readonly Func<byte[], Texture2D> _load;
         private readonly PresetChoice _choice = new PresetChoice();
-        private readonly Spot[] _spots = new Spot[Preset.Max];
+        private readonly Spot[] _spots = new Spot[Preset.PerPage];
         private readonly TextMeshProUGUI _count;
         private readonly TextMeshProUGUI _message;
         private readonly PassportKit.TextButton _left;
         private readonly PassportKit.TextButton _right;
+        private readonly GameObject _previous;
+        private readonly GameObject _next;
+        private readonly TextMeshProUGUI _previousNumber;
+        private readonly TextMeshProUGUI _nextNumber;
+        private int _page;
         private int _worn = -1;
         private float _ignoreUntil;
 
@@ -71,22 +77,24 @@ namespace PeakLayers
                 _count = Kit.Text(root, "", 17f, Padding, Padding, inner, TitleHeight, TextAlignmentOptions.Right);
 
                 float actionsTop = Kit.Height - Padding - ActionHeight;
-                float messageTop = actionsTop - MessageHeight;
+                float arrowsTop = actionsTop - PassportKit.ArrowsHeight;
+                float messageTop = arrowsTop - MessageHeight;
                 float spotsTop = Padding + TitleHeight + 2f;
-                const int rows = (Preset.Max + Columns - 1) / Columns;
+                const int rows = Preset.PerPage / Columns;
                 float height = Mathf.Min((inner - (Columns - 1) * Between) / Columns / Shape, (messageTop - spotsTop) / rows - Between);
                 float width = height * Shape;
                 for (int i = 0; i < _spots.Length; i++)
                 {
-                    int row = i / Columns;
-                    int inRow = Mathf.Min(Columns, _spots.Length - row * Columns); // The last one is in the middle.
-                    float x = Width / 2f + (i % Columns - (inRow - 1) / 2f) * (width + Between);
-                    _spots[i] = CreateSpot(root, i, x, spotsTop + row * (height + Between) + height / 2f, width, height);
+                    float x = Width / 2f + (i % Columns - (Columns - 1) / 2f) * (width + Between);
+                    _spots[i] = CreateSpot(root, i, x, spotsTop + i / Columns * (height + Between) + height / 2f, width, height);
                 }
 
                 _message = Kit.Text(root, "", 12.5f, Padding, messageTop, inner, MessageHeight, TextAlignmentOptions.Left);
                 _message.textWrappingMode = TextWrappingModes.Normal;
                 _message.richText = true;
+
+                _previous = Kit.CreateArrow(root, manager.buttonPrev, 50f, arrowsTop + PassportKit.ArrowsHeight / 2f, () => TurnPage(-1), out _previousNumber);
+                _next = Kit.CreateArrow(root, manager.buttonNext, Width - 50f, arrowsTop + PassportKit.ArrowsHeight / 2f, () => TurnPage(1), out _nextNumber);
 
                 const float each = (inner - Between) / 2f;
                 _left = Kit.CreateTextButton(root, "Replace", 12f, Padding, actionsTop, each, ActionHeight, PressLeft);
@@ -117,12 +125,41 @@ namespace PeakLayers
         public void Refresh(int worn)
         {
             _worn = worn;
+            ShowPage();
+        }
+
+        private void TurnPage(int step)
+        {
+            _page += step;
+            // The warning is about a favorite that is now out of sight. Replacing and deleting can go on here.
+            if (_choice.Current == PresetChoice.Step.Confirm) _choice.Cancel();
+            ShowPage();
+        }
+
+        private void ShowPage()
+        {
+            GameObject focused = EventSystem.current == null ? null : EventSystem.current.currentSelectedGameObject;
+            int pages = _store.Pages;
+            _page = Mathf.Clamp(_page, 0, pages - 1);
             for (int i = 0; i < _spots.Length; i++)
             {
-                if (_spots[i].Shown != _store[i] || _store[i] == null) Fill(_spots[i], i, _store[i]);
+                Preset preset = _store[SlotOf(i)];
+                if (_spots[i].Shown != preset || preset == null) Fill(_spots[i], SlotOf(i), preset);
             }
+            // Like the passport's own: each shows the number of the page it leads to.
+            _previous.SetActive(_page > 0);
+            _next.SetActive(_page < pages - 1);
+            _previousNumber.text = _page.ToString();
+            _nextNumber.text = (_page + 2).ToString();
             ShowChoice();
+            // With a controller, the game would jump to the passport's first item if the arrow in focus disappears.
+            if (focused == null || focused.activeInHierarchy || (focused != _previous && focused != _next)) return;
+            GameObject other = focused == _next ? _previous : _next;
+            UIInputHandler.SetSelectedObject(other.activeSelf ? other : _spots[0].Button.gameObject);
         }
+
+        /// <summary>The preset spot that is shown in one of the six places.</summary>
+        private int SlotOf(int place) { return _page * Preset.PerPage + place; }
 
         private void Fill(Spot spot, int slot, Preset preset)
         {
@@ -140,10 +177,10 @@ namespace PeakLayers
         {
             PresetChoice.Step step = _choice.Current;
             int count = _store.Count;
-            _count.text = count >= Preset.Max ? $"Full: {count}/{Preset.Max}" : $"{count}/{Preset.Max}";
+            _count.text = count > 0 ? count.ToString() : "";
             for (int i = 0; i < _spots.Length; i++)
             {
-                bool marked = step == PresetChoice.Step.Confirm ? i == _choice.Slot : i == _worn;
+                bool marked = SlotOf(i) == (step == PresetChoice.Step.Confirm ? _choice.Slot : _worn);
                 _spots[i].Border.color = marked ? _manager.activeBorderColor : _manager.inactiveBorderColor;
             }
             _left.Text.text = step == PresetChoice.Step.Confirm ? "Wear it" : step == PresetChoice.Step.Replace ? "Cancel" : "Replace";
@@ -163,13 +200,14 @@ namespace PeakLayers
                 case PresetChoice.Step.Delete: return Kit.Accent("Choose the favorite to delete");
             }
             if (count == 0) return "Choose a free spot to save your look";
-            return count < Preset.Max ? "Choose a favorite to wear it, or a free spot to save your look"
-                : "Choose a favorite to wear it. Replace or delete one to save your look";
+            return Array.Exists(_spots, spot => spot.Shown == null) ? "Choose a favorite to wear it, or a free spot to save your look"
+                : "Choose a favorite to wear it. There are free spots on another page";
         }
 
-        private void PressSpot(int slot)
+        private void PressSpot(int place)
         {
             if (Time.unscaledTime < _ignoreUntil) return;
+            int slot = SlotOf(place);
             bool filled = _store[slot] != null;
             Do(_choice.PressSlot(slot, filled, filled && _actions.IsUnsaved()));
             // With a controller, the harmless answer gets the focus.
@@ -191,7 +229,7 @@ namespace PeakLayers
             if (answer) FocusSpot();
         }
 
-        private void FocusSpot() { UIInputHandler.SetSelectedObject(_spots[_choice.Slot].Button.gameObject); }
+        private void FocusSpot() { UIInputHandler.SetSelectedObject(_spots[_choice.Slot % Preset.PerPage].Button.gameObject); }
 
         private void Do(PresetChoice.Result result)
         {
@@ -209,9 +247,9 @@ namespace PeakLayers
 
         /// <param name="x">Of its middle, from the left of the page.</param>
         /// <param name="y">Of its middle, from the top of the page.</param>
-        private Spot CreateSpot(RectTransform root, int slot, float x, float y, float width, float height)
+        private Spot CreateSpot(RectTransform root, int place, float x, float y, float width, float height)
         {
-            PassportButton button = Kit.CreateButton(root, "favorite", width, PassportKit.AnimatedBox, () => PressSpot(slot));
+            PassportButton button = Kit.CreateButton(root, "favorite", width, PassportKit.AnimatedBox, () => PressSpot(place));
             PassportKit.ReplaceAnimation(button);
             // Without that animation the box can simply fill the button, at its normal scale.
             var rect = (RectTransform)button.transform;

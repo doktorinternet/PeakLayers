@@ -109,12 +109,15 @@ Favorites:
 44. Click another favorite without unsaved changes: you wear it at once, without a warning. Portrait, list, buttons of the open
     tab, and your character all show it, including the order of the list. Nothing stays selected, except a single hat on the hat tab.
 45. With unsaved changes you are warned first. "Cancel" changes nothing, "Wear it" goes on. Changing tab takes the warning away.
-46. Save five. The page says it is full. Replace one and delete one; neither happens with one click, and a double click on
+46. Fill a page with six. An arrow to a new page with six free spots appears, and the same happens there. Delete one on the first
+    page: the others keep their places. Empty the last page: it goes away once the one before it has a free spot.
+    Start replacing or deleting, turn the page and finish it there. Turning the page takes the warning away. Replace one and delete one; neither happens with one click, and a double click on
     the one to delete leaves its spot free.
 47. Save and wear looks with several hats, also copies of one, without a hat, without anything on, and with a bundled-up outfit, which brings its own hat.
 48. Restart the game. All favorites are there, and so is the look you wore.
 49. Break one of the files in `BepInEx/config/PeakLayers`. That spot is free, a `.bad` copy is kept, and the others still work.
-50. Do all of this with a controller. After a warning "Cancel" has the focus, and it never jumps to the passport's first item.
+50. Do all of this with a controller. After a warning "Cancel" has the focus, and it never jumps to the passport's first item,
+    also when an arrow disappears.
 51. Try 16:9, 16:10, 4:3 and ultrawide. Neither page covers the passport or leaves the screen.
 
 Loading:

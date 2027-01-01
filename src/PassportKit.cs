@@ -83,6 +83,7 @@ namespace PeakLayers
         public const float Edge = 15f; // The blue cover showing around the paper.
         public const float Gap = 7f; // Around the page.
         public const float Padding = 20f; // So the contents keep a margin within the dotted area.
+        public const float ArrowsHeight = 30f; // Room for a row of page arrows.
         private const float DotsMargin = 10f; // The dotted area within the paper, as on the passport.
 
         // The passport button's hover animation keeps setting its box to about this size.
@@ -184,6 +185,24 @@ namespace PeakLayers
 
         /// <summary>Makes words stand out by colour. Never use bold: the game's font is almost unreadable then.</summary>
         public string Accent(string text) { return $"<color=#{_accent}>{text}</color>"; }
+
+        /// <summary>A copy of one of the passport's page arrows.</summary>
+        /// <param name="x">Of its middle, from the left of the page.</param>
+        /// <param name="y">Of its middle, from the top of the page.</param>
+        public GameObject CreateArrow(RectTransform parent, GameObject source, float x, float y, Action action, out TextMeshProUGUI number)
+        {
+            GameObject arrow = Object.Instantiate(Need(source, "page button"), parent);
+            arrow.name = "PeakLayers " + source.name;
+            var rect = (RectTransform)arrow.transform;
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+            rect.anchoredPosition = new Vector2(x, -y);
+            rect.localScale = Vector3.one * 0.55f;
+            PassportButton unused = arrow.GetComponent<PassportButton>();
+            if (unused != null) Object.DestroyImmediate(unused);
+            OnClick(Need(arrow.GetComponent<Button>(), "page button"), action);
+            number = Need(arrow.GetComponentInChildren<TextMeshProUGUI>(true), "page number");
+            return arrow;
+        }
 
         /// <summary>A small button with a word on it, placed from the top left of the page.</summary>
         public TextButton CreateTextButton(RectTransform parent, string text, float size, float x, float y, float width, float height, Action action)
