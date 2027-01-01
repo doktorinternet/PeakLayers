@@ -48,15 +48,19 @@ Tickets are GitHub issues; use `gh`. "Ticket 4" means issue #4.
 | `PassportEditor.cs` | Mouse editing, selecting, what the list's buttons do |
 | `EditorPad.cs` | Reads the controller for the editor, and keeps the right stick from moving between buttons meanwhile |
 | `PortraitScan.cs`, `Outline.cs` | Picking items on the portrait, outlining the selected one and finding its middle, by comparing renders |
-| `PassportPage.cs` | The list page and help text, cloned from the passport's own UI |
+| `PassportPage.cs` | The list page and help text |
+| `PassportKit.cs` | Builds pages, buttons and text by cloning the passport's own UI; `PassportLayout` makes room for the pages |
+| `PresetPage.cs`, `PresetChoice.cs` | The page with favorites, and what a press there does |
+| `Preset.cs`, `PresetStore.cs` | One favorite and its file; the five of them |
+| `Wardrobe.cs` | Skin, outfit, sash and medal, which the game stores itself, by name |
 | `ItemList.cs` | Order, grouping, paging and copy numbers of the list |
 | `Sync/LayerSync.cs` | Sharing through a Photon player property |
-| `LocalLayers.cs`, `LayerFile.cs` | The local player's layers and their save file |
+| `LocalLayers.cs`, `LayerFile.cs`, `JsonFile.cs` | The local player's layers and their save file |
 | `VanillaLook.cs` | The one item of each type that the game itself stores and sends, for players without the mod |
 | `Look.cs` | One player's items, and which types they have edited |
 | `Layer.cs`, `Placement.cs`, `Sync/LayerCodec.cs` | One item, head maths, network format |
 
-`Layer`, `Look`, `ItemList`, `Outline`, `Placement`, `LayerCodec`, `LayerFile`, `Loading` and `GameReferences` are compiled into the tests and run without Unity. Keep them free of
+`Layer`, `Look`, `ItemList`, `Outline`, `Placement`, `LayerCodec`, `LayerFile`, `JsonFile`, `Preset`, `PresetChoice`, `Loading` and `GameReferences` are compiled into the tests and run without Unity. Keep them free of
 Unity calls that are native, including `Quaternion.Euler`, `Quaternion.AngleAxis` and `Debug.Log`.
 
 ## Keep sync separate
@@ -182,11 +186,23 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - `hatShadowMeshFilter` is a separate object that the game places only when cosmetic data arrives, so `HatRig` moves it too.
 - There is one hat at most. Picking another keeps the placement.
 
+## Favorites
+
+- They are called presets in the code. A `Preset` never changes; `Preset.Look` gives a new copy each time, so edits cannot reach it.
+- The look counts as unsaved when it matches no preset (`Preset.Matches`). New fields of `Layer` that change how an item looks must be
+  compared in `Look.SameAs`, and added to `Layer.Sanitize`. Parts of the wardrobe that are not installed here do not count.
+- Nothing in them assumes a single hat or any number of items.
+- `Wardrobe` also holds the worn item of a type that the look does not edit, which happens with a full budget.
+- Anything that loses something takes two presses on different buttons. Keep it that way (`PresetChoice`).
+- The picture is a PNG of the portrait's camera, moved to where `PassportManager.CameraIn` has it. The head is not turned back first: its
+  other renderers would only follow in the next frame (GPU resident drawer). The raw pixels are kept, as the game's
+  portrait texture is not marked sRGB.
+
 ## Passport UI
 
 - The canvas is always 720 units high and as wide as the screen's shape allows. `Canvas/Panel` holds the whole passport; its open
   and close animation moves only `m_AnchoredPosition.y`, so children slide along and x is ours to change.
-- The passport page is full. Free are the space beside it (285 units each side at 16:9, for our list) and the lowest 95 units of
+- The passport page is full. Free are the space beside it (285 units each side at 16:9, for our list and the favorites) and the lowest 95 units of
   the upper page (`BG (1)`, for the help). In vanilla too, the rest of that page is always beyond the top of the screen.
 - Never use bold with the game's default font: it becomes almost unreadable. This goes for any mod for this game. Let words
   stand out by another colour instead, such as the blue of the passport's labels.
@@ -198,7 +214,7 @@ MultiCosmetic, the older mod in this area, breaks most of these; its players tur
 - The list shows all types on every tab, so opening the passport imports every type, and selecting an item opens its tab.
 - `Layer.Added` only numbers copies in the list. It is saved but never sent, and never identifies an item. Add items with
   `Look.Add`, which sets it.
-- If the layout changes, `PassportPage` throws and is logged and removed; the passport and dragging keep working.
+- If the layout changes, `PassportPage` and `PresetPage` throw and are logged and removed; the passport and dragging keep working.
 
 ## Budget and format
 

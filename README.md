@@ -16,6 +16,7 @@ dragging them, and your hat, anywhere around your scout's head. Inspired by the 
 - **Multiplayer:** players with the mod see each other's full look, and everyone else sees a normal scout
 - **Living faces:** all your eyes follow your gaze, and all your mouths move when you talk
 - **Saved looks:** your look is still there the next time you play
+- **Favorites:** save up to five complete looks, outfit and all, and change between them with one click
 - **Safe after game updates:** if a PEAK update breaks the mod, it switches itself off and the game runs as normal
 
 ### Planned
@@ -65,6 +66,22 @@ You wear one hat at a time. Clicking another replaces it in the same place, and 
 tilt it and scroll to turn it. An outfit that comes with its own hat shows that one, in its normal position. Ghosts have no
 hats, as in the normal game.
 
+### Favorites
+
+The page to the right of the passport holds up to five favorites, shown as portraits. A favorite is everything you set in the
+passport: all items where you placed them, and the skin, outfit, sash and medal.
+
+| Action | Result |
+|---|---|
+| Click a free spot | Save your look there |
+| Click a favorite | Wear it |
+| **Replace**, then click a favorite | Save your look over it |
+| **Delete**, then click a favorite | Delete it |
+
+The one you look like has a white border. Changing your look never changes a favorite, until you save over it. If your look is
+not among your favorites, you are warned before another one takes its place. The picture shows the head as it is turned on the
+portrait, so you can choose its side.
+
 ### With a controller
 
 Move between the passport's buttons and the list with the left stick or the d-pad, as in the normal game. The help at the top of
@@ -76,11 +93,12 @@ the passport shows these controls when you use a controller.
 | Y on an item | Add another copy |
 | A on an item in the list | Select it |
 | A on the buttons below the list | Move the selected item up or down, reset it, or remove it |
+| A on a favorite or a free spot | Wear it, or save your look there. "Replace" and "Delete" work as with the mouse |
 | Right stick | Move the selected item, also all the way round the head |
 | Left and right trigger | Rotate the selected item |
 | Left and right shoulder | Turn the head |
 
-Your look is saved in `BepInEx/config/PeakLayers.json`.
+Your look is saved in `BepInEx/config/PeakLayers.json`, and each favorite in a file of its own in `BepInEx/config/PeakLayers`.
 
 ### After a PEAK update
 

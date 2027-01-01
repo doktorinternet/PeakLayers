@@ -98,24 +98,43 @@ With a controller:
 41. Switch between controller and mouse while the passport is open. The help changes, with the right button pictures for your
     controller, and its lines are evenly spaced.
 
+Favorites:
+
+42. Click a free spot: your look appears there as a portrait with a white border. It has the same colours as the large portrait,
+    and shows the head also when saved from the outfit tab.
+43. Change something, such as an item's place, the order, the skin, the outfit, the sash or the medal. The border goes away.
+    Change it back: it returns.
+44. Click another favorite without unsaved changes: you wear it at once, without a warning. Portrait, list, buttons of the open
+    tab, and your character all show it, including the order of the list. Nothing stays selected, except a hat on the hat tab.
+45. With unsaved changes you are warned first. "Cancel" changes nothing, "Wear it" goes on. Changing tab takes the warning away.
+46. Save five. The page says it is full. Replace one and delete one; neither happens with one click, and a double click on
+    the one to delete leaves its spot free.
+47. Save and wear looks without a hat, without anything on, and with a bundled-up outfit, which brings its own hat.
+48. Restart the game. All favorites are there, and so is the look you wore.
+49. Break one of the files in `BepInEx/config/PeakLayers`. That spot is free, a `.bad` copy is kept, and the others still work.
+50. Do all of this with a controller. After a warning "Cancel" has the focus, and it never jumps to the passport's first item.
+51. Try 16:9, 16:10, 4:3 and ultrawide. Neither page covers the passport or leaves the screen.
+
 Loading:
 
-42. "PeakLayers loaded" shows in the top right when you arrive in the airport, and goes away by itself. It is readable, takes no
+52. "PeakLayers loaded" shows in the top right when you arrive in the airport, and goes away by itself. It is readable, takes no
     clicks and covers none of the game's menus. The log says how long patching took.
-43. Build with `-p:FailAt=PATCHING`: the title screen says that the mod did not load, and why. Your look is the normal one, the
+53. Build with `-p:FailAt=PATCHING`: the title screen says that the mod did not load, and why. Your look is the normal one, the
     passport works as without the mod, and `PeakLayers.json` has not changed.
-44. Build with `-p:FailAt=COSMETICS`: the same, but the message shows in the airport. Go back to a normal build, and your layers
+54. Build with `-p:FailAt=COSMETICS`: the same, but the message shows in the airport. Go back to a normal build, and your layers
     are back.
 
 With a second player:
 
-45. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
-46. Join in both orders. Nobody loses their accessories.
-47. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
+55. Changes show up for the other player when you release the mouse, or shortly after letting go of the stick.
+56. Join in both orders. Nobody loses their accessories.
+57. A player without the mod looks normal to you and sees only your top item of each type, in its normal position. Take off
     your hat: they see none, also when they join later, and nothing breaks for them. Take off all eyes and mouths: they see
     the last ones you wore.
-48. Use a cosmetic pack only one of you has. Only that item is skipped.
-49. Both wear 32 items. The frame rate stays acceptable.
-50. Pass out, die, get revived and become a skeleton while the other player watches. They see it on your items as you do alone.
+58. Use a cosmetic pack only one of you has. Only that item is skipped.
+59. Both wear 32 items. The frame rate stays acceptable.
+60. Pass out, die, get revived and become a skeleton while the other player watches. They see it on your items as you do alone.
+61. Change to another favorite. The other player sees the whole new look, including skin and outfit. A player without the mod
+    sees its top items.
 
 Restart the game on both sides before swapping hosts, or spectating may break (see "Known problem in the game" in the README).
